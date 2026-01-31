@@ -1,12 +1,12 @@
 import Foundation
 
 public struct Quilt: Sendable {
-    private var counter: Int = 0
-    private let user: UUID
+    internal var counter: Int = 0
+    internal let user: UUID
 
-    public private(set) var operationLog: ContiguousArray<Operation> = []
+    public internal(set) var operationLog: ContiguousArray<Operation> = []
 
-    public private(set) var currentContent: [CharacterMetadata] = []
+    public internal(set) var currentContent: [CharacterMetadata] = []
 
     // Performance optimization: O(1) lookup from OpID to index in currentContent
     private var opIdToIndex: [OpID: Int] = [:]
@@ -25,7 +25,7 @@ public struct Quilt: Sendable {
     private var lastIdx: (OpID, Int)?
 
     /// Marks the cached formatted content as dirty, requiring recomputation
-    private mutating func invalidateCache() {
+    internal mutating func invalidateCache() {
         isDirty = true
     }
 
@@ -110,7 +110,7 @@ public struct Quilt: Sendable {
     }
 
     /// Rebuilds the OpID index from scratch by scanning currentContent
-    private mutating func rebuildIndex() {
+    internal mutating func rebuildIndex() {
         opIdToIndex.removeAll(keepingCapacity: true)
         for (idx, char) in currentContent.enumerated() {
             opIdToIndex[char.opId] = idx

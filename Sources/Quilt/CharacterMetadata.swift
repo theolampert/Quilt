@@ -2,7 +2,7 @@ import Foundation
 
 /// Represents a character in the Quilt document with rich metadata for formatting
 /// This is the core data structure that enables Peritext's intent preservation
-public struct CharacterMetadata: Sendable, Equatable, Hashable {
+public struct CharacterMetadata: Sendable, Equatable, Hashable, Codable {
     /// Unique identifier for this character
     public let opId: OpID
 

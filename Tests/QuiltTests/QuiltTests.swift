@@ -1713,3 +1713,220 @@ func getString(_ doc: Quilt) -> String {
     // - 1,000 characters ≈ 64-128 KB for content
     // - Total: ~128-224 KB after merge
 }
+
+// MARK: - Persistence Tests
+
+@Test func testSnapshotAndRestore() throws {
+    var quilt = Quilt(user: user)
+
+    // Build a document with content and formatting
+    "Hello World".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+    quilt.addMark(mark: .italic, fromIndex: 6, toIndex: 11)
+
+    // Create snapshot
+    let snapshot = quilt.snapshot()
+
+    // Restore from snapshot
+    let restored = Quilt.from(snapshot: snapshot)
+
+    // Verify content is identical
+    #expect(getString(restored) == getString(quilt))
+    #expect(restored.operationLog.count == quilt.operationLog.count)
+    #expect(restored.currentContent.count == quilt.currentContent.count)
+
+    // Verify formatting is preserved
+    let originalFormatted = quilt.getFormattedContent()
+    var restoredMutable = restored
+    let restoredFormatted = restoredMutable.getFormattedContent()
+
+    #expect(originalFormatted.count == restoredFormatted.count)
+    for i in 0..<originalFormatted.count {
+        #expect(originalFormatted[i].character == restoredFormatted[i].character)
+        #expect(originalFormatted[i].marks == restoredFormatted[i].marks)
+    }
+}
+
+@Test func testJSONSerialization() throws {
+    var quilt = Quilt(user: user)
+
+    // Build a document
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    // Save to JSON
+    let jsonData = try quilt.toJSON()
+
+    // Verify it's valid JSON
+    #expect(jsonData.count > 0)
+
+    // Load from JSON
+    let restored = try Quilt.fromJSON(jsonData)
+
+    // Verify content is identical
+    #expect(getString(restored) == getString(quilt))
+}
+
+@Test func testBinarySerialization() throws {
+    var quilt = Quilt(user: user)
+
+    // Build a document
+    "Binary Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.addMark(mark: .italic, fromIndex: 0, toIndex: 11)
+
+    // Save to binary
+    let binaryData = try quilt.toBinary()
+
+    // Verify data is not empty
+    #expect(binaryData.count > 0)
+
+    // Load from binary
+    let restored = try Quilt.fromBinary(binaryData)
+
+    // Verify content is identical
+    #expect(getString(restored) == getString(quilt))
+}
+
+@Test func testBinaryIsSmallerThanJSON() throws {
+    var quilt = Quilt(user: user)
+
+    // Build a larger document to see difference
+    let text = String(repeating: "a", count: 100)
+    for (idx, char) in text.enumerated() {
+        quilt.insert(character: char, atIndex: idx)
+    }
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 50)
+
+    let jsonData = try quilt.toJSON()
+    let binaryData = try quilt.toBinary()
+
+    // Binary format should be more compact
+    #expect(binaryData.count < jsonData.count)
+}
+
+@Test func testPersistencePreservesTombstones() throws {
+    var quilt = Quilt(user: user)
+
+    // Create document with deletions
+    "ABCD".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.remove(atIndex: 1)  // Remove 'B'
+
+    #expect(getString(quilt) == "ACD")
+
+    // Save and restore
+    let jsonData = try quilt.toJSON()
+    let restored = try Quilt.fromJSON(jsonData)
+
+    // Verify tombstone is preserved (3 visible chars, but 4 in currentContent)
+    #expect(getString(restored) == "ACD")
+    #expect(restored.currentContent.count == 4)
+    #expect(restored.currentContent[1].deleted == true)
+}
+
+@Test func testPersistenceWithComplexFormatting() throws {
+    var quilt = Quilt(user: user)
+
+    // Build document with various mark types
+    "Complex Text".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 7)
+    quilt.addMark(mark: .italic, fromIndex: 0, toIndex: 7)
+    quilt.addMark(mark: .link("https://example.com"), fromIndex: 8, toIndex: 12)
+    quilt.addMark(mark: .fontFamily("Arial"), fromIndex: 0, toIndex: 12)
+    quilt.addMark(mark: .fontSize(14.0), fromIndex: 0, toIndex: 12)
+
+    // Save and restore via JSON
+    let jsonData = try quilt.toJSON()
+    var restored = try Quilt.fromJSON(jsonData)
+
+    // Verify all formatting is preserved
+    let originalFormatted = quilt.getFormattedContent()
+    let restoredFormatted = restored.getFormattedContent()
+
+    #expect(originalFormatted.count == restoredFormatted.count)
+
+    for i in 0..<originalFormatted.count {
+        #expect(originalFormatted[i].character == restoredFormatted[i].character)
+        #expect(originalFormatted[i].marks == restoredFormatted[i].marks)
+    }
+}
+
+@Test func testPersistencePreservesOperationLog() throws {
+    var quilt = Quilt(user: user)
+
+    // Build document
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    let originalOpCount = quilt.operationLog.count
+
+    // Save and restore
+    let binaryData = try quilt.toBinary()
+    let restored = try Quilt.fromBinary(binaryData)
+
+    // Verify operation log is fully preserved
+    #expect(restored.operationLog.count == originalOpCount)
+
+    // Verify operations are identical
+    for i in 0..<originalOpCount {
+        #expect(restored.operationLog[i].opId == quilt.operationLog[i].opId)
+        #expect(restored.operationLog[i].type == quilt.operationLog[i].type)
+        #expect(restored.operationLog[i].afterId == quilt.operationLog[i].afterId)
+    }
+}
+
+@Test func testRestoredDocumentCanBeEdited() throws {
+    var quilt = Quilt(user: user)
+
+    // Build initial document
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Save and restore
+    let jsonData = try quilt.toJSON()
+    var restored = try Quilt.fromJSON(jsonData)
+
+    // Verify we can edit the restored document
+    restored.insert(character: "!", atIndex: 5)
+    #expect(getString(restored) == "Hello!")
+
+    restored.addMark(mark: .bold, fromIndex: 0, toIndex: 6)
+    let formatted = restored.getFormattedContent()
+    #expect(formatted.allSatisfy { $0.marks.contains(.bold) })
+}
+
+@Test func testRestoredDocumentCanMerge() throws {
+    var quilt1 = Quilt(user: user)
+    var quilt2 = Quilt(user: otherUser)
+
+    // Build first document
+    "ABC".forEach { quilt1.insert(character: $0, atIndex: quilt1.text.count) }
+
+    // Save and restore first document
+    let jsonData = try quilt1.toJSON()
+    var restored1 = try Quilt.fromJSON(jsonData)
+
+    // Build second document
+    "XYZ".forEach { quilt2.insert(character: $0, atIndex: quilt2.text.count) }
+
+    // Merge into restored document
+    restored1.merge(quilt2)
+
+    // Verify merge worked correctly
+    #expect(restored1.operationLog.count == 6)  // 3 + 3 operations
+    let text = getString(restored1)
+    #expect(text.contains("A") && text.contains("B") && text.contains("C"))
+    #expect(text.contains("X") && text.contains("Y") && text.contains("Z"))
+}
+
+@Test func testVersionInSnapshot() throws {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    let snapshot = quilt.snapshot()
+
+    // Verify version is set
+    #expect(snapshot.version == 1)
+
+    // Verify we can restore from snapshot with version info
+    let restored = Quilt.from(snapshot: snapshot)
+    #expect(getString(restored) == "Test")
+}
