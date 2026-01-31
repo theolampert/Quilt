@@ -4,6 +4,8 @@
       "Bash(swift build*)",
       "Bash(swift test*)",
       "Bash(swift package*)",
+      "Bash(swiftlint*)",
+      "Bash(swiftformat*)",
       "Bash(ls*)",
       "Bash(find*)",
       "Bash(cat*)",
@@ -12,14 +14,37 @@
       "Bash(pwd*)",
       "Bash(which*)",
       "Bash(echo*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git rev-parse*)",
       "Read(Package.swift)",
       "Read(Package.resolved)",
-      "Read(.swiftlint.yml)"
+      "Read(.swiftlint.yml)",
+      "Read(AGENTS.md)",
+      "Read(IMPLEMENTATION_PLAN.md)",
+      "Read(specs/**)",
+      "Read(Sources/**/*.swift)",
+      "Read(Tests/**/*.swift)",
+      "Read(.claude/PROMPT_build.md)",
+      "Write(IMPLEMENTATION_PLAN.md)",
+      "Write(Sources/**/*.swift)",
+      "Write(Tests/**/*.swift)",
+      "Edit(IMPLEMENTATION_PLAN.md)",
+      "Edit(AGENTS.md)",
+      "Edit(Sources/**/*.swift)",
+      "Edit(Tests/**/*.swift)"
     ],
     "deny": [
       "Read(.env)",
       "Read(.env.*)",
-      "Read(secrets/**)"
+      "Read(secrets/**)",
+      "Bash(git push*)",
+      "Bash(git reset --hard*)",
+      "Bash(rm -rf*)",
+      "Bash(rm -fr*)"
     ]
   }
 }

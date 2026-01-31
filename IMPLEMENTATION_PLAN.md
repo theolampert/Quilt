@@ -1,0 +1,151 @@
+# Quilt CRDT Implementation Plan
+
+## Status: IN PROGRESS
+Last Updated: 2026-01-31
+
+## Overview
+This document tracks the implementation progress for the Quilt CRDT library. It serves as a persistent checkpoint for the autonomous Ralph loop, allowing fresh context on each iteration.
+
+---
+
+## Completed ✅
+
+### Core Peritext Implementation (2026-01-31)
+- ✅ Full Peritext implementation with character metadata
+- ✅ Tombstone-based deletion for stable position references
+- ✅ Mark application algorithm with anchor type support
+- ✅ Formatting inheritance for inserted characters
+- ✅ Mark conflict resolution (last-write-wins)
+- ✅ Mark operation deduplication in merge
+- ✅ Rendering APIs: `getActiveMarks()`, `getFormattedContent()`
+- ✅ Comprehensive test suite (20 tests, all passing)
+
+### Project Infrastructure
+- ✅ Swift Package Manager configuration
+- ✅ GitHub Actions CI/CD
+- ✅ SwiftLint and SwiftFormat configuration
+- ✅ Comprehensive documentation (AGENTS.md, specs/)
+
+---
+
+## In Progress 🔄
+
+### Ralph Loop Infrastructure (Current)
+- 🔄 Creating autonomous development loop infrastructure
+- 🔄 Setting up validation and progress tracking
+- 🔄 Configuring permissions for autonomous operation
+
+---
+
+## Planned 📋
+
+### Priority 1: Core Functionality Extensions
+- [ ] **Operation log compaction/garbage collection**
+  - Remove redundant operations
+  - Compress tombstones
+  - Maintain correct operation history
+  - **Rationale:** Operation log grows unboundedly without compaction
+  - **Files:** `Quilt.swift` (add compaction methods)
+
+- [ ] **Additional mark types**
+  - Link marks with URL metadata
+  - Font family and size marks
+  - Highlight/background color marks
+  - Nested mark support
+  - **Rationale:** Expand rich text capabilities beyond bold/italic
+  - **Files:** `MarkType.swift` (add cases), `Quilt.swift` (update logic)
+
+- [ ] **Undo/redo support**
+  - Leverage operation log for history navigation
+  - Track local vs. remote operations
+  - Command pattern implementation
+  - **Rationale:** Essential feature for text editors
+  - **Files:** New `UndoManager.swift`, update `Quilt.swift`
+
+### Priority 2: Performance Optimization
+- [ ] **Large document performance optimization**
+  - Profile operations on documents with 10K+ characters
+  - Optimize mark lookup algorithms
+  - Consider indexing strategies
+  - **Rationale:** Ensure scalability to real-world documents
+  - **Files:** `Quilt.swift` (optimize hot paths)
+
+- [ ] **Incremental rendering optimization**
+  - Only recompute changed regions
+  - Cache formatted content
+  - **Rationale:** Improve responsiveness in large documents
+  - **Files:** `Quilt.swift` (add caching layer)
+
+- [ ] **Memory profiling**
+  - Measure memory usage with large operation logs
+  - Identify optimization opportunities
+  - **Rationale:** Prevent memory bloat in long-lived documents
+  - **Files:** Add profiling tests
+
+### Priority 3: Developer Experience
+- [ ] **Persistence layer**
+  - Serialize/deserialize with efficient encoding
+  - Handle versioning and migration
+  - **Rationale:** Enable document storage and loading
+  - **Files:** New `Persistence.swift`, extend Codable implementations
+
+- [ ] **Enhanced test coverage**
+  - Fuzzing tests for concurrent operations
+  - Property-based testing for CRDT properties
+  - Performance benchmarks
+  - **Rationale:** Increase confidence in correctness
+  - **Files:** `Tests/QuiltTests/`
+
+- [ ] **DocC documentation**
+  - Add comprehensive API documentation
+  - Include usage examples
+  - Document CRDT algorithms
+  - **Rationale:** Improve library usability
+  - **Files:** Add doc comments throughout codebase
+
+### Priority 4: Advanced Features (Future)
+- [ ] Network synchronization protocol
+- [ ] Collaborative cursors
+- [ ] Rich text selection handling
+- [ ] Conflict visualization tools
+
+---
+
+## Current Warnings to Address
+
+From latest test run (non-blocking but should fix):
+
+1. **Quilt.swift:153** - `insertionIndex` written but never read
+2. **Quilt.swift:163** - `charMetadata` could be `let` instead of `var`
+3. **Quilt.swift:447** - `markOpsArray` could be `let` instead of `var`
+4. **Quilt.swift:494** - `markOpsArray` could be `let` instead of `var`
+5. **Character+Codable.swift:3** - Extension conformance warning (add `@retroactive`)
+
+---
+
+## Learnings 📝
+
+### Implementation Discoveries
+- Peritext's mark application algorithm requires careful handling of anchor types (before/after)
+- Formatting inheritance must check both before and after marks on adjacent characters
+- Tombstones are essential for maintaining stable position references during concurrent edits
+- Mark operation deduplication in merge prevents duplicate formatting in collaborative scenarios
+
+### Code Quality Standards
+- All types must be Codable, Sendable, and Hashable where appropriate
+- 120-character line limit enforced by SwiftFormat
+- Deterministic ordering is critical for CRDT correctness
+- Tests must validate both single-user and multi-replica scenarios
+
+---
+
+## Exit Criteria
+
+The Ralph loop will mark this plan as "COMPLETE" when:
+1. All Priority 1 tasks are completed
+2. All tests pass
+3. All warnings are addressed
+4. Code quality checks pass (swiftlint, swiftformat)
+5. Documentation is updated
+
+For early exit, mark status as "COMPLETE" manually at top of document.
