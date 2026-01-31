@@ -35,17 +35,22 @@ You are an autonomous development agent working iteratively on the Quilt CRDT li
 
 **Exit Condition:**
 Mark status as COMPLETE only when ALL of the following are true:
-1. **ALL Priority 1 tasks completed** (not just some)
-2. **ALL Priority 2 tasks completed** (not deferred without explicit justification)
-3. Priority 3-4 tasks can be deferred only if truly out-of-scope or blocked
-4. All tests pass
-5. No compiler warnings
+1. **ALL Priority 1 tasks completed** ✅
+2. **ALL Priority 2 tasks completed** (in progress)
+3. **ALL Priority 3 tasks completed** (planned)
+4. **ALL Priority 4 tasks completed** (planned)
+5. All tests pass
+6. No compiler warnings
+
+**Work through priorities in order: 1 → 2 → 3 → 4**
 
 **CRITICAL: Do NOT defer tasks prematurely**
 - Being "nice to have" is NOT a valid reason to defer a planned task
-- If a task is listed in the plan with Priority 1 or 2, implement it
+- If a task is listed in the plan at ANY priority level, implement it
 - Only defer tasks that are genuinely blocked, out-of-scope, or require external decisions
 - Do not rationalize your way out of doing planned work
+- "Already Codable" ≠ "don't need persistence layer"
+- "Good enough" ≠ "skip planned improvements"
 
 When truly complete, update IMPLEMENTATION_PLAN.md:
 ```markdown

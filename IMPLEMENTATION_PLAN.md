@@ -151,36 +151,60 @@ These are planned Priority 2 tasks and should be implemented before marking the 
   - Document memory characteristics for users
   - **Files:** Add profiling tests to `QuiltTests.swift`
 
-### Priority 3: Developer Experience - DEFERRED
-- [ ] **Persistence layer** - DEFERRED
+### Priority 3: Developer Experience
+- [ ] **Persistence layer**
   - Serialize/deserialize with efficient encoding
   - Handle versioning and migration
-  - **Rationale:** Types are already Codable; full persistence layer can be added when needed
-  - **Status:** Deferred to future work
+  - Add snapshot/restore functionality
+  - Support both JSON and binary formats
+  - **Impact:** Enable saving/loading documents, essential for production use
   - **Files:** New `Persistence.swift`, extend Codable implementations
 
-- [ ] **Enhanced test coverage** - DEFERRED
+- [ ] **Enhanced test coverage**
   - Fuzzing tests for concurrent operations
   - Property-based testing for CRDT properties
-  - Performance benchmarks
-  - **Rationale:** 60 comprehensive tests provide good coverage; additional testing can be added as needed
-  - **Status:** Deferred to future work
-  - **Files:** `Tests/QuiltTests/`
+  - Stress tests with thousands of operations
+  - Edge case coverage (empty docs, single char, etc.)
+  - **Impact:** Increased confidence in CRDT correctness under extreme conditions
+  - **Files:** `Tests/QuiltTests/FuzzTests.swift`, `Tests/QuiltTests/PropertyTests.swift`
 
-- [ ] **DocC documentation** - DEFERRED
-  - Add comprehensive API documentation
-  - Include usage examples
-  - Document CRDT algorithms
-  - **Rationale:** AGENTS.md and specs/ provide comprehensive documentation; DocC can be added later
-  - **Status:** Deferred to future work
-  - **Files:** Add doc comments throughout codebase
+- [ ] **DocC documentation**
+  - Add comprehensive API documentation with /// comments
+  - Include usage examples and code snippets
+  - Document CRDT algorithms and design decisions
+  - Add architecture diagrams
+  - **Impact:** Better developer experience, easier adoption
+  - **Files:** Add doc comments throughout codebase, create documentation catalog
 
-### Priority 4: Advanced Features - DEFERRED
-All Priority 4 features are deferred to future development:
-- [ ] Network synchronization protocol - DEFERRED
-- [ ] Collaborative cursors - DEFERRED
-- [ ] Rich text selection handling - DEFERRED
-- [ ] Conflict visualization tools - DEFERRED
+### Priority 4: Advanced Features
+- [ ] **Network synchronization protocol**
+  - WebSocket-based sync protocol
+  - Connection management and reconnection
+  - Efficient delta transmission
+  - Conflict-free merge on reconnect
+  - **Impact:** Enable real-time collaboration
+  - **Files:** New `SyncProtocol.swift`, `NetworkManager.swift`
+
+- [ ] **Collaborative cursors**
+  - Track remote user cursor positions
+  - Transform positions through concurrent operations
+  - Render remote selections visually
+  - **Impact:** Better collaborative awareness
+  - **Files:** New `CursorTracking.swift`, extend `Quilt.swift`
+
+- [ ] **Rich text selection handling**
+  - Select formatted ranges
+  - Apply formatting to selections
+  - Multi-range selection support
+  - **Impact:** Essential for text editor integration
+  - **Files:** New `Selection.swift`, extend mark operations
+
+- [ ] **Conflict visualization tools**
+  - Highlight concurrent edits
+  - Show merge points
+  - Operation history viewer
+  - **Impact:** Better debugging and understanding of CRDT behavior
+  - **Files:** New `ConflictVisualization.swift`
 
 ---
 
@@ -230,16 +254,20 @@ Previously fixed (2026-01-31):
 
 The Ralph loop will mark this plan as "COMPLETE" when:
 1. **All Priority 1 tasks are completed** ✅
-2. **All Priority 2 tasks are completed** (currently in progress)
-3. Priority 3-4 tasks can be deferred with justification
-4. All tests pass
-5. All warnings are addressed
-6. Code quality checks pass (swiftlint, swiftformat)
-7. Documentation is updated
+2. **All Priority 2 tasks are completed** (in progress)
+3. **All Priority 3 tasks are completed** (planned)
+4. **All Priority 4 tasks are completed** (planned)
+5. All tests pass
+6. All warnings are addressed
+7. Code quality checks pass (swiftlint, swiftformat)
+8. Documentation is updated
 
 **Current Focus:**
 - Priority 2: Performance optimization (incremental rendering, memory profiling)
-- Do NOT mark plan as complete until Priority 2 tasks are done
+- Then move to Priority 3: Developer experience
+- Then move to Priority 4: Advanced features
 
-**Next Priority:**
-- Priority 2 remaining tasks must be completed before considering plan complete
+**Work Order:**
+Priority 2 → Priority 3 → Priority 4 → Mark as COMPLETE
+
+Do NOT mark plan as complete until ALL priorities (1-4) are finished.
