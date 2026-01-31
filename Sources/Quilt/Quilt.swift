@@ -8,6 +8,9 @@ public struct Quilt: Sendable {
 
     public private(set) var currentContent: [CharacterMetadata] = []
 
+    private var undoManager = UndoManager()
+    private var isUndoRedoInProgress = false  // Flag to prevent recording undo/redo operations
+
     public init(user: UUID) {
         self.user = user
     }
@@ -227,6 +230,11 @@ public struct Quilt: Sendable {
         operationLog.append(operation)
         counter += 1
         patch(operation)
+
+        // Record action for undo (only if not during undo/redo)
+        if !isUndoRedoInProgress {
+            undoManager.recordAction(UndoableAction(operation: operation, visibleIndex: atIndex))
+        }
     }
 
     /// Removes the character at the specified visible index
@@ -247,6 +255,11 @@ public struct Quilt: Sendable {
         operationLog.append(operation)
         counter += 1
         patch(operation)
+
+        // Record action for undo (only if not during undo/redo)
+        if !isUndoRedoInProgress {
+            undoManager.recordAction(UndoableAction(operation: operation, visibleIndex: atIndex))
+        }
     }
 
     /// Adds a formatting mark to a range of visible text
@@ -279,6 +292,11 @@ public struct Quilt: Sendable {
         operationLog.append(operation)
         counter += 1
         commit()
+
+        // Record action for undo (only if not during undo/redo)
+        if !isUndoRedoInProgress {
+            undoManager.recordAction(UndoableAction(operation: operation, visibleRange: (fromIndex, toIndex)))
+        }
     }
 
     /// Removes a formatting mark from a range of visible text
@@ -315,6 +333,11 @@ public struct Quilt: Sendable {
         operationLog.append(operation)
         counter += 1
         commit()
+
+        // Record action for undo (only if not during undo/redo)
+        if !isUndoRedoInProgress {
+            undoManager.recordAction(UndoableAction(operation: operation, visibleRange: (fromIndex, toIndex)))
+        }
     }
 
     /// Merges another Quilt document into this one
@@ -588,5 +611,90 @@ public struct Quilt: Sendable {
 
         // 5. Return number of operations removed
         return initialCount - operationLog.count
+    }
+
+    // MARK: - Undo/Redo Support
+
+    /// Returns true if there are actions available to undo
+    public var canUndo: Bool {
+        undoManager.canUndo
+    }
+
+    /// Returns true if there are actions available to redo
+    public var canRedo: Bool {
+        undoManager.canRedo
+    }
+
+    /// Undoes the last action by creating a compensating operation
+    public mutating func undo() {
+        guard let action = undoManager.prepareUndo() else {
+            return
+        }
+
+        // Set flag to prevent recording this compensating operation
+        isUndoRedoInProgress = true
+        defer { isUndoRedoInProgress = false }
+
+        // Apply compensating operation based on the type
+        switch action.operation.type {
+        case .insert:
+            // Undo insert by removing the character
+            remove(atIndex: action.visibleIndex)
+
+        case let .remove(opId):
+            // Undo remove by re-inserting the character
+            // Find the original character in currentContent (it's marked as deleted)
+            if let charIdx = currentContent.firstIndex(where: { $0.opId == opId }) {
+                let char = currentContent[charIdx].value
+                insert(character: char, atIndex: action.visibleIndex)
+            }
+
+        case let .addMark(type, _, _):
+            // Undo addMark by removing the mark
+            if let range = action.visibleRange {
+                removeMark(mark: type, fromIndex: range.from, toIndex: range.to)
+            }
+
+        case let .removeMark(type, _, _):
+            // Undo removeMark by adding the mark back
+            if let range = action.visibleRange {
+                addMark(mark: type, fromIndex: range.from, toIndex: range.to)
+            }
+        }
+    }
+
+    /// Redoes the last undone action
+    public mutating func redo() {
+        guard let action = undoManager.prepareRedo() else {
+            return
+        }
+
+        // Set flag to prevent recording this operation again
+        isUndoRedoInProgress = true
+        defer { isUndoRedoInProgress = false }
+
+        // Re-apply the original operation
+        switch action.operation.type {
+        case let .insert(character):
+            insert(character: character, atIndex: action.visibleIndex)
+
+        case .remove:
+            remove(atIndex: action.visibleIndex)
+
+        case let .addMark(type, _, _):
+            if let range = action.visibleRange {
+                addMark(mark: type, fromIndex: range.from, toIndex: range.to)
+            }
+
+        case let .removeMark(type, _, _):
+            if let range = action.visibleRange {
+                removeMark(mark: type, fromIndex: range.from, toIndex: range.to)
+            }
+        }
+    }
+
+    /// Clears all undo and redo history
+    public mutating func clearUndoHistory() {
+        undoManager.clear()
     }
 }

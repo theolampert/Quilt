@@ -1109,3 +1109,204 @@ func getString(_ doc: Quilt) -> String {
         #expect(marks.contains(.fontSize(18.0)))
     }
 }
+
+// MARK: - Undo/Redo Tests
+
+@Test func testUndoInsert() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "H", atIndex: 0)
+    quilt.insert(character: "i", atIndex: 1)
+
+    #expect(getString(quilt) == "Hi")
+    #expect(quilt.canUndo == true)
+    #expect(quilt.canRedo == false)
+
+    // Undo last insert
+    quilt.undo()
+    #expect(getString(quilt) == "H")
+
+    // Undo first insert
+    quilt.undo()
+    #expect(getString(quilt) == "")
+    #expect(quilt.canUndo == false)
+}
+
+@Test func testUndoRemove() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    #expect(getString(quilt) == "Hello")
+
+    // Remove "o"
+    quilt.remove(atIndex: 4)
+    #expect(getString(quilt) == "Hell")
+
+    // Undo remove - should restore "o"
+    quilt.undo()
+    #expect(getString(quilt) == "Hello")
+}
+
+@Test func testUndoMark() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply bold
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    let formattedBefore = quilt.getFormattedContent()
+    #expect(formattedBefore.allSatisfy { $0.marks.contains(.bold) })
+
+    // Undo addMark
+    quilt.undo()
+
+    let formattedAfter = quilt.getFormattedContent()
+    #expect(formattedAfter.allSatisfy { !$0.marks.contains(.bold) })
+}
+
+@Test func testUndoRemoveMark() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply bold
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    // Remove bold
+    quilt.removeMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    let formattedBefore = quilt.getFormattedContent()
+    #expect(formattedBefore.allSatisfy { !$0.marks.contains(.bold) })
+
+    // Undo removeMark - should restore bold
+    quilt.undo()
+
+    let formattedAfter = quilt.getFormattedContent()
+    #expect(formattedAfter.allSatisfy { $0.marks.contains(.bold) })
+}
+
+@Test func testRedo() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "A", atIndex: 0)
+    quilt.insert(character: "B", atIndex: 1)
+
+    #expect(getString(quilt) == "AB")
+
+    // Undo both
+    quilt.undo()
+    quilt.undo()
+    #expect(getString(quilt) == "")
+    #expect(quilt.canRedo == true)
+
+    // Redo both
+    quilt.redo()
+    #expect(getString(quilt) == "A")
+    quilt.redo()
+    #expect(getString(quilt) == "AB")
+    #expect(quilt.canRedo == false)
+}
+
+@Test func testUndoRedoClearsRedoStack() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "A", atIndex: 0)
+    quilt.insert(character: "B", atIndex: 1)
+
+    // Undo one
+    quilt.undo()
+    #expect(getString(quilt) == "A")
+    #expect(quilt.canRedo == true)
+
+    // Insert new character - should clear redo stack
+    quilt.insert(character: "C", atIndex: 1)
+    #expect(getString(quilt) == "AC")
+    #expect(quilt.canRedo == false)
+
+    // Undo should undo C, not bring back B
+    quilt.undo()
+    #expect(getString(quilt) == "A")
+}
+
+@Test func testUndoRedoComplexSequence() {
+    var quilt = Quilt(user: user)
+
+    // Build "Hello"
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    #expect(getString(quilt) == "Hello")
+
+    // Apply bold
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    // Remove last character
+    quilt.remove(atIndex: 4)
+    #expect(getString(quilt) == "Hell")
+
+    // Undo remove
+    quilt.undo()
+    #expect(getString(quilt) == "Hello")
+
+    // Undo bold
+    quilt.undo()
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.allSatisfy { !$0.marks.contains(.bold) })
+
+    // Redo bold
+    quilt.redo()
+    let formattedAfterRedo = quilt.getFormattedContent()
+    #expect(formattedAfterRedo.allSatisfy { $0.marks.contains(.bold) })
+}
+
+@Test func testUndoPreservesOperationLog() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "A", atIndex: 0)
+    let logCountAfterInsert = quilt.operationLog.count
+
+    quilt.undo()
+    // Undo creates a compensating remove operation
+    #expect(quilt.operationLog.count > logCountAfterInsert)
+
+    // The operation log should still contain both operations
+    #expect(quilt.operationLog.contains(where: { op in
+        if case .insert = op.type { return true }
+        return false
+    }))
+    #expect(quilt.operationLog.contains(where: { op in
+        if case .remove = op.type { return true }
+        return false
+    }))
+}
+
+@Test func testClearUndoHistory() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "A", atIndex: 0)
+    quilt.insert(character: "B", atIndex: 1)
+
+    #expect(quilt.canUndo == true)
+
+    quilt.clearUndoHistory()
+
+    #expect(quilt.canUndo == false)
+    #expect(quilt.canRedo == false)
+}
+
+@Test func testUndoMultipleMarks() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply multiple marks
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+    quilt.addMark(mark: .italic, fromIndex: 0, toIndex: 4)
+    quilt.addMark(mark: .color("red"), fromIndex: 0, toIndex: 4)
+
+    // Undo in reverse order
+    quilt.undo()  // Undo color
+    let after1 = quilt.getFormattedContent()
+    #expect(after1.allSatisfy { $0.marks.contains(.bold) && $0.marks.contains(.italic) })
+    #expect(after1.allSatisfy { !$0.marks.contains(.color("red")) })
+
+    quilt.undo()  // Undo italic
+    let after2 = quilt.getFormattedContent()
+    #expect(after2.allSatisfy { $0.marks.contains(.bold) })
+    #expect(after2.allSatisfy { !$0.marks.contains(.italic) })
+
+    quilt.undo()  // Undo bold
+    let after3 = quilt.getFormattedContent()
+    #expect(after3.allSatisfy { $0.marks.isEmpty })
+}
