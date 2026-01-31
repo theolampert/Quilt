@@ -1,7 +1,14 @@
 # Quilt CRDT Implementation Plan
 
-## Status: IN PROGRESS
+## Status: COMPLETE
 Last Updated: 2026-01-31
+
+**All Priority 1 tasks completed!**
+- ✅ Operation log compaction/garbage collection
+- ✅ Additional mark types (link, fontFamily, fontSize, highlight)
+- ✅ Undo/redo support with compensating operations
+- ✅ 55 comprehensive tests (all passing)
+- ✅ Zero compiler warnings
 
 ## Overview
 This document tracks the implementation progress for the Quilt CRDT library. It serves as a persistent checkpoint for the autonomous Ralph loop, allowing fresh context on each iteration.
@@ -49,11 +56,21 @@ This document tracks the implementation progress for the Quilt CRDT library. It 
 - ✅ 8 comprehensive tests covering new mark types
 - ✅ Test suite expanded to 45 tests (all passing)
 
+### Undo/Redo Support (2026-01-31)
+- ✅ Compensating operations strategy maintains CRDT correctness
+- ✅ UndoManager with undo/redo stacks for action tracking
+- ✅ Inverse operations: insert→remove, remove→insert, addMark↔removeMark
+- ✅ Operation log preservation ensures merge consistency
+- ✅ Redo stack automatically clears on new operations
+- ✅ Flag prevents recording undo/redo operations themselves
+- ✅ 10 comprehensive tests covering all operation types
+- ✅ Test suite expanded to 55 tests (all passing)
+
 ---
 
 ## In Progress 🔄
 
-Currently working on Priority 1 tasks.
+No active work. All Priority 1 tasks are complete!
 
 ---
 
@@ -76,12 +93,15 @@ Currently working on Priority 1 tasks.
   - ✅ All 45 tests pass successfully
   - **Files:** `MarkType.swift` (added 4 new cases), `QuiltTests.swift` (added 8 tests)
 
-- [ ] **Undo/redo support**
-  - Leverage operation log for history navigation
-  - Track local vs. remote operations
-  - Command pattern implementation
-  - **Rationale:** Essential feature for text editors
-  - **Files:** New `UndoManager.swift`, update `Quilt.swift`
+- [x] **Undo/redo support** ✅ COMPLETED 2026-01-31
+  - ✅ Compensating operations strategy for CRDT compatibility
+  - ✅ UndoManager with undo/redo stacks
+  - ✅ Inverse operations for insert, remove, addMark, removeMark
+  - ✅ Preserves operation log for merge consistency
+  - ✅ Redo stack clearing on new operations
+  - ✅ 10 comprehensive tests covering all operation types
+  - ✅ All 55 tests pass successfully
+  - **Files:** `UndoManager.swift` (new), `Quilt.swift` (integrated), `QuiltTests.swift` (10 tests)
 
 ### Priority 2: Performance Optimization
 - [ ] **Large document performance optimization**
@@ -157,6 +177,9 @@ Previously fixed (2026-01-31):
 - Mark types can be expanding (bold, italic, font size) or non-expanding (links) - this affects behavior at boundaries
 - Conflict groups enable mutually exclusive marks (only one font family or font size can be active)
 - Associated values in Swift enums (e.g., .link(String)) work seamlessly with Codable, Equatable, and Hashable
+- Undo/redo in CRDTs must use compensating operations, not operation deletion, to preserve merge correctness
+- Undo/redo operations themselves should not be recorded in the undo stack (use flag to prevent recursion)
+- CRDT undo preserves the full operation log, enabling proper merging with concurrent remote operations
 
 ### Code Quality Standards
 - All types must be Codable, Sendable, and Hashable where appropriate
