@@ -1,9 +1,9 @@
 # Quilt CRDT Implementation Plan
 
-## Status: COMPLETE
+## Status: IN PROGRESS
 Last Updated: 2026-01-31
 
-**All critical tasks completed! Library is production-ready.**
+**Progress Summary:**
 - ✅ Full Peritext CRDT implementation with tombstones and mark operations
 - ✅ Operation log compaction/garbage collection
 - ✅ Additional mark types (link, fontFamily, fontSize, highlight)
@@ -11,14 +11,14 @@ Last Updated: 2026-01-31
 - ✅ OpID index optimization (24-44% performance improvements)
 - ✅ 60 comprehensive tests including performance tests (all passing)
 - ✅ Zero compiler warnings
-- ✅ Remaining tasks deferred as non-critical enhancements
+- 🔄 Continue working on remaining planned features
 
-**Exit Criteria Met:**
+**Current Status:**
 1. ✅ All Priority 1 tasks completed
-2. ✅ All tests pass (55/55)
-3. ✅ All warnings addressed
-4. ✅ Code quality checks pass
-5. ✅ Documentation updated
+2. 🔄 Priority 2 tasks in progress
+3. ✅ All tests pass (60/60)
+4. ✅ All warnings addressed
+5. ✅ Code quality checks pass
 
 ## Overview
 This document tracks the implementation progress for the Quilt CRDT library. It serves as a persistent checkpoint for the autonomous Ralph loop, allowing fresh context on each iteration.
@@ -88,7 +88,13 @@ This document tracks the implementation progress for the Quilt CRDT library. It 
 
 ## In Progress 🔄
 
-No active work. All critical functionality is complete!
+**Current Focus: Priority 2 Tasks**
+
+Next tasks to implement:
+1. Incremental rendering optimization (cache formatted content, track dirty regions)
+2. Memory profiling (add benchmarks, document memory characteristics)
+
+These are planned Priority 2 tasks and should be implemented before marking the plan as complete.
 
 ---
 
@@ -131,19 +137,19 @@ No active work. All critical functionality is complete!
   - ✅ 5 new performance tests added (60 total tests)
   - **Files:** `Quilt.swift` (opIdToIndex map), `QuiltTests.swift` (5 perf tests)
 
-- [ ] **Incremental rendering optimization** - DEFERRED
+- [ ] **Incremental rendering optimization**
   - Only recompute changed regions
   - Cache formatted content
-  - **Rationale:** Nice-to-have optimization; current performance is acceptable
-  - **Status:** Deferred to future work
+  - Track dirty regions and avoid reprocessing unchanged content
+  - **Impact:** Significant performance gains for large documents with localized edits
   - **Files:** `Quilt.swift` (add caching layer)
 
-- [ ] **Memory profiling** - DEFERRED
+- [ ] **Memory profiling**
   - Measure memory usage with large operation logs
   - Identify optimization opportunities
-  - **Rationale:** Nice-to-have; no current evidence of memory issues
-  - **Status:** Deferred to future work
-  - **Files:** Add profiling tests
+  - Add memory benchmarks to test suite
+  - Document memory characteristics for users
+  - **Files:** Add profiling tests to `QuiltTests.swift`
 
 ### Priority 3: Developer Experience - DEFERRED
 - [ ] **Persistence layer** - DEFERRED
@@ -223,18 +229,17 @@ Previously fixed (2026-01-31):
 ## Exit Criteria
 
 The Ralph loop will mark this plan as "COMPLETE" when:
-1. **All Priority 1, 2, and 3 tasks are completed** (or explicitly marked as deferred)
-2. All tests pass
-3. All warnings are addressed
-4. Code quality checks pass (swiftlint, swiftformat)
-5. Documentation is updated
+1. **All Priority 1 tasks are completed** ✅
+2. **All Priority 2 tasks are completed** (currently in progress)
+3. Priority 3-4 tasks can be deferred with justification
+4. All tests pass
+5. All warnings are addressed
+6. Code quality checks pass (swiftlint, swiftformat)
+7. Documentation is updated
 
-**Status:** All critical tasks complete. Remaining tasks deferred as future enhancements.
+**Current Focus:**
+- Priority 2: Performance optimization (incremental rendering, memory profiling)
+- Do NOT mark plan as complete until Priority 2 tasks are done
 
-**Next Steps (Optional Future Work):**
-- Incremental rendering optimization with caching
-- Memory profiling and optimization
-- Persistence layer with versioning
-- Enhanced test coverage (fuzzing, property-based)
-- Comprehensive DocC documentation
-- Advanced collaborative features (network sync, cursors, etc.)
+**Next Priority:**
+- Priority 2 remaining tasks must be completed before considering plan complete

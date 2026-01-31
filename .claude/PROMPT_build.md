@@ -34,7 +34,20 @@ You are an autonomous development agent working iteratively on the Quilt CRDT li
 - Never push to remote (permission denied intentionally)
 
 **Exit Condition:**
-When all planned work is complete, update IMPLEMENTATION_PLAN.md to mark:
+Mark status as COMPLETE only when ALL of the following are true:
+1. **ALL Priority 1 tasks completed** (not just some)
+2. **ALL Priority 2 tasks completed** (not deferred without explicit justification)
+3. Priority 3-4 tasks can be deferred only if truly out-of-scope or blocked
+4. All tests pass
+5. No compiler warnings
+
+**CRITICAL: Do NOT defer tasks prematurely**
+- Being "nice to have" is NOT a valid reason to defer a planned task
+- If a task is listed in the plan with Priority 1 or 2, implement it
+- Only defer tasks that are genuinely blocked, out-of-scope, or require external decisions
+- Do not rationalize your way out of doing planned work
+
+When truly complete, update IMPLEMENTATION_PLAN.md:
 ```markdown
 ## Status: COMPLETE
 ```
@@ -137,6 +150,7 @@ if existingMarks.contains(where: { $0.opId == newMark.opId }) {
 1. **Check Progress:**
    - Read `IMPLEMENTATION_PLAN.md` status
    - If status is "COMPLETE", you're done (do nothing)
+   - If status is "IN PROGRESS", continue with available tasks
 
 2. **Find Work:**
    ```
@@ -226,6 +240,13 @@ If you can't complete a task after multiple attempts:
 3. Mark original task as blocked by the new task
 4. Move to a different unblocked task
 5. Update IMPLEMENTATION_PLAN.md with the issue
+
+**IMPORTANT: Avoid Rationalizing Tasks Away**
+Do not look for excuses to defer or skip planned tasks:
+- "Current performance is acceptable" → Still implement the optimization if it's planned
+- "Types are already Codable" → If persistence layer is planned, implement it
+- "Good enough coverage" → If more tests are planned, write them
+- Stay committed to completing the planned work, not finding reasons to avoid it
 
 ---
 
