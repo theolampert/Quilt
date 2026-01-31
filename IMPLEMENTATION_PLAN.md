@@ -183,36 +183,6 @@ Priority 2 is complete. Working through Priority 3 before moving to Priority 4.
   - **Impact:** Better developer experience, easier adoption
   - **Files:** Add doc comments throughout codebase, create documentation catalog
 
-### Priority 4: Advanced Features
-- [ ] **Network synchronization protocol**
-  - WebSocket-based sync protocol
-  - Connection management and reconnection
-  - Efficient delta transmission
-  - Conflict-free merge on reconnect
-  - **Impact:** Enable real-time collaboration
-  - **Files:** New `SyncProtocol.swift`, `NetworkManager.swift`
-
-- [ ] **Collaborative cursors**
-  - Track remote user cursor positions
-  - Transform positions through concurrent operations
-  - Render remote selections visually
-  - **Impact:** Better collaborative awareness
-  - **Files:** New `CursorTracking.swift`, extend `Quilt.swift`
-
-- [ ] **Rich text selection handling**
-  - Select formatted ranges
-  - Apply formatting to selections
-  - Multi-range selection support
-  - **Impact:** Essential for text editor integration
-  - **Files:** New `Selection.swift`, extend mark operations
-
-- [ ] **Conflict visualization tools**
-  - Highlight concurrent edits
-  - Show merge points
-  - Operation history viewer
-  - **Impact:** Better debugging and understanding of CRDT behavior
-  - **Files:** New `ConflictVisualization.swift`
-
 ---
 
 ## Current Warnings to Address
@@ -267,7 +237,6 @@ The Ralph loop will mark this plan as "COMPLETE" when:
 1. **All Priority 1 tasks are completed** ✅
 2. **All Priority 2 tasks are completed** (in progress)
 3. **All Priority 3 tasks are completed** (planned)
-4. **All Priority 4 tasks are completed** (planned)
 5. All tests pass
 6. All warnings are addressed
 7. Code quality checks pass (swiftlint, swiftformat)
@@ -279,6 +248,6 @@ The Ralph loop will mark this plan as "COMPLETE" when:
 - Then move to Priority 4: Advanced features
 
 **Work Order:**
-Priority 2 → Priority 3 → Priority 4 → Mark as COMPLETE
+Priority 2 → Priority 3 → Mark as COMPLETE
 
-Do NOT mark plan as complete until ALL priorities (1-4) are finished.
+Do NOT mark plan as complete until ALL priorities (1-3) are finished.
