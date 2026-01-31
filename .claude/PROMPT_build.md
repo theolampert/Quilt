@@ -38,11 +38,10 @@ Mark status as COMPLETE only when ALL of the following are true:
 1. **ALL Priority 1 tasks completed** ✅
 2. **ALL Priority 2 tasks completed** (in progress)
 3. **ALL Priority 3 tasks completed** (planned)
-4. **ALL Priority 4 tasks completed** (planned)
 5. All tests pass
 6. No compiler warnings
 
-**Work through priorities in order: 1 → 2 → 3 → 4**
+**Work through priorities in order: 1 → 2 → 3**
 
 **CRITICAL: Do NOT defer tasks prematurely**
 - Being "nice to have" is NOT a valid reason to defer a planned task
