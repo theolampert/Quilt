@@ -923,3 +923,189 @@ func getString(_ doc: Quilt) -> String {
         #expect(item.marks == formattedBefore[idx].marks)
     }
 }
+
+// MARK: - Extended Mark Types Tests
+
+@Test func testLinkMarkNonExpanding() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "G", atIndex: 0)
+    quilt.insert(character: "o", atIndex: 1)
+    quilt.insert(character: "o", atIndex: 2)
+    quilt.insert(character: "g", atIndex: 3)
+    quilt.insert(character: "l", atIndex: 4)
+    quilt.insert(character: "e", atIndex: 5)
+
+    // Apply link to "Google" (0-5 inclusive, so toIndex is 6)
+    quilt.addMark(mark: .link("https://google.com"), fromIndex: 0, toIndex: 6)
+
+    // Insert "X" at the end boundary - should NOT inherit link (non-expanding)
+    quilt.insert(character: "X", atIndex: 6)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 7)
+
+    // First 6 characters should have link
+    for idx in 0..<6 {
+        #expect(formattedContent[idx].marks.contains(.link("https://google.com")))
+    }
+
+    // Last character should NOT have link
+    #expect(!formattedContent[6].marks.contains(.link("https://google.com")))
+}
+
+@Test func testFontFamilyConflictResolution() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "T", atIndex: 0)
+    quilt.insert(character: "e", atIndex: 1)
+    quilt.insert(character: "s", atIndex: 2)
+    quilt.insert(character: "t", atIndex: 3)
+
+    // Apply Arial font
+    quilt.addMark(mark: .fontFamily("Arial"), fromIndex: 0, toIndex: 4)
+
+    // Apply Helvetica font (should conflict with Arial)
+    quilt.addMark(mark: .fontFamily("Helvetica"), fromIndex: 0, toIndex: 4)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 4)
+
+    // All characters should have Helvetica (last-write-wins)
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.fontFamily("Helvetica")))
+        #expect(!marks.contains(.fontFamily("Arial")))
+    }
+}
+
+@Test func testFontSizeConflictResolution() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "A", atIndex: 0)
+    quilt.insert(character: "B", atIndex: 1)
+
+    // Apply size 12
+    quilt.addMark(mark: .fontSize(12.0), fromIndex: 0, toIndex: 2)
+
+    // Apply size 16 (should conflict with size 12)
+    quilt.addMark(mark: .fontSize(16.0), fromIndex: 0, toIndex: 2)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 2)
+
+    // All characters should have size 16 (last-write-wins)
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.fontSize(16.0)))
+        #expect(!marks.contains(.fontSize(12.0)))
+    }
+}
+
+@Test func testHighlightColorConflictResolution() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply yellow highlight
+    quilt.addMark(mark: .highlight("yellow"), fromIndex: 0, toIndex: 4)
+
+    // Apply green highlight (should conflict with yellow)
+    quilt.addMark(mark: .highlight("green"), fromIndex: 0, toIndex: 4)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 4)
+
+    // All characters should have green highlight (last-write-wins)
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.highlight("green")))
+        #expect(!marks.contains(.highlight("yellow")))
+    }
+}
+
+@Test func testCombinedRichTextMarks() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply multiple non-conflicting marks
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+    quilt.addMark(mark: .italic, fromIndex: 0, toIndex: 5)
+    quilt.addMark(mark: .color("red"), fromIndex: 0, toIndex: 5)
+    quilt.addMark(mark: .fontFamily("Arial"), fromIndex: 0, toIndex: 5)
+    quilt.addMark(mark: .fontSize(14.0), fromIndex: 0, toIndex: 5)
+    quilt.addMark(mark: .highlight("yellow"), fromIndex: 0, toIndex: 5)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 5)
+
+    // All characters should have all six marks
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.bold))
+        #expect(marks.contains(.italic))
+        #expect(marks.contains(.color("red")))
+        #expect(marks.contains(.fontFamily("Arial")))
+        #expect(marks.contains(.fontSize(14.0)))
+        #expect(marks.contains(.highlight("yellow")))
+    }
+}
+
+@Test func testLinkAndColorIndependence() {
+    var quilt = Quilt(user: user)
+    "Click".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply link and color (should not conflict)
+    quilt.addMark(mark: .link("https://example.com"), fromIndex: 0, toIndex: 5)
+    quilt.addMark(mark: .color("blue"), fromIndex: 0, toIndex: 5)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 5)
+
+    // All characters should have both link and color
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.link("https://example.com")))
+        #expect(marks.contains(.color("blue")))
+    }
+}
+
+@Test func testMultipleLinksDifferentRanges() {
+    var quilt = Quilt(user: user)
+    "Go to Google or Bing".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply different links to different words
+    quilt.addMark(mark: .link("https://google.com"), fromIndex: 6, toIndex: 12)  // "Google"
+    quilt.addMark(mark: .link("https://bing.com"), fromIndex: 16, toIndex: 20)   // "Bing"
+
+    let formattedContent = quilt.getFormattedContent()
+
+    // "Google" should have Google link
+    for idx in 6..<12 {
+        #expect(formattedContent[idx].marks.contains(.link("https://google.com")))
+        #expect(!formattedContent[idx].marks.contains(.link("https://bing.com")))
+    }
+
+    // "Bing" should have Bing link
+    for idx in 16..<20 {
+        #expect(formattedContent[idx].marks.contains(.link("https://bing.com")))
+        #expect(!formattedContent[idx].marks.contains(.link("https://google.com")))
+    }
+
+    // Other characters should have no links
+    for idx in 0..<6 {
+        #expect(!formattedContent[idx].marks.contains(.link("https://google.com")))
+        #expect(!formattedContent[idx].marks.contains(.link("https://bing.com")))
+    }
+}
+
+@Test func testFontSizeInheritance() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "H", atIndex: 0)
+    quilt.insert(character: "i", atIndex: 1)
+
+    // Apply font size to "Hi"
+    quilt.addMark(mark: .fontSize(18.0), fromIndex: 0, toIndex: 2)
+
+    // Insert "!" after "i" - should inherit font size (expanding mark)
+    quilt.insert(character: "!", atIndex: 2)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 3)
+
+    // All three characters should have font size 18
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.fontSize(18.0)))
+    }
+}
