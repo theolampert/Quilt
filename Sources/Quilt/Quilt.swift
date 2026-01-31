@@ -8,6 +8,9 @@ public struct Quilt: Sendable {
 
     public private(set) var currentContent: [CharacterMetadata] = []
 
+    // Performance optimization: O(1) lookup from OpID to index in currentContent
+    private var opIdToIndex: [OpID: Int] = [:]
+
     private var undoManager = UndoManager()
     private var isUndoRedoInProgress = false  // Flag to prevent recording undo/redo operations
 
@@ -94,7 +97,27 @@ public struct Quilt: Sendable {
             opId = id
         }
 
-        return currentContent.firstIndex(where: { $0.opId == opId })
+        return opIdToIndex[opId]
+    }
+
+    /// Rebuilds the OpID index from scratch by scanning currentContent
+    private mutating func rebuildIndex() {
+        opIdToIndex.removeAll(keepingCapacity: true)
+        for (idx, char) in currentContent.enumerated() {
+            opIdToIndex[char.opId] = idx
+        }
+    }
+
+    /// Updates the OpID index after inserting a character at a specific index
+    private mutating func updateIndexAfterInsert(at insertionIndex: Int, opId: OpID) {
+        // Increment indices for all characters after the insertion point
+        for (existingOpId, existingIndex) in opIdToIndex {
+            if existingIndex >= insertionIndex {
+                opIdToIndex[existingOpId] = existingIndex + 1
+            }
+        }
+        // Add the new character to the index
+        opIdToIndex[opId] = insertionIndex
     }
 
     /// Computes the active marks at a given position by scanning the preceding character
@@ -155,7 +178,7 @@ public struct Quilt: Sendable {
             var inheritedMarks: Set<Operation> = []
 
             if let afterId = operation.afterId,
-               let afterIdx = currentContent.firstIndex(where: { $0.opId == afterId }) {
+               let afterIdx = opIdToIndex[afterId] {
                 // Inherit marks from the preceding character
                 inheritedMarks = computeActiveMarks(afterIndex: afterIdx)
             }
@@ -171,19 +194,23 @@ public struct Quilt: Sendable {
 
             if operation.afterId == nil {
                 currentContent.insert(charMetadata, at: 0)
+                updateIndexAfterInsert(at: 0, opId: operation.opId)
                 lastIdx = (operation.opId, 0)
             } else if lastIdx?.0 == operation.afterId {
                 let newIdx = lastIdx!.1 + 1
                 currentContent.insert(charMetadata, at: newIdx)
+                updateIndexAfterInsert(at: newIdx, opId: operation.opId)
                 lastIdx = (operation.opId, newIdx)
-            } else if let idx = currentContent.firstIndex(where: { $0.opId == operation.afterId }) {
+            } else if let afterId = operation.afterId, let idx = opIdToIndex[afterId] {
                 let newIdx = idx + 1
                 currentContent.insert(charMetadata, at: newIdx)
+                updateIndexAfterInsert(at: newIdx, opId: operation.opId)
                 lastIdx = (operation.opId, newIdx)
             }
         } else if case let .remove(removeID) = operation.type {
             // Tombstone-based deletion: set deleted flag instead of removing
-            if let idx = currentContent.firstIndex(where: { $0.opId == removeID }) {
+            // Note: We don't remove from opIdToIndex since the character still exists (just marked deleted)
+            if let idx = opIdToIndex[removeID] {
                 currentContent[idx].deleted = true
                 if removeID == lastIdx?.0 {
                     lastIdx = nil
@@ -200,6 +227,7 @@ public struct Quilt: Sendable {
 
     public mutating func commit() {
         currentContent = []
+        opIdToIndex.removeAll(keepingCapacity: true)
         for operation in operationLog {
             patch(operation)
         }
@@ -644,7 +672,7 @@ public struct Quilt: Sendable {
         case let .remove(opId):
             // Undo remove by re-inserting the character
             // Find the original character in currentContent (it's marked as deleted)
-            if let charIdx = currentContent.firstIndex(where: { $0.opId == opId }) {
+            if let charIdx = opIdToIndex[opId] {
                 let char = currentContent[charIdx].value
                 insert(character: char, atIndex: action.visibleIndex)
             }

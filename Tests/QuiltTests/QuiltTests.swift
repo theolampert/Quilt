@@ -749,6 +749,109 @@ func getString(_ doc: Quilt) -> String {
     #expect(quilt.operationLog.count == 2136)
 }
 
+// MARK: - Performance Tests
+
+@Test func testLargeDocumentInsert() {
+    var quilt = Quilt(user: user)
+
+    // Insert 10,000 characters
+    let text = String(repeating: "a", count: 10_000)
+    for (idx, char) in text.enumerated() {
+        quilt.insert(character: char, atIndex: idx)
+    }
+
+    #expect(quilt.operationLog.count == 10_000)
+    #expect(quilt.currentContent.count == 10_000)
+}
+
+@Test func testLargeDocumentMarkOperations() {
+    var quilt = Quilt(user: user)
+
+    // Insert 10,000 characters
+    let text = String(repeating: "a", count: 10_000)
+    for (idx, char) in text.enumerated() {
+        quilt.insert(character: char, atIndex: idx)
+    }
+
+    // Apply marks to different ranges
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 1000)
+    quilt.addMark(mark: .italic, fromIndex: 500, toIndex: 1500)
+    quilt.addMark(mark: .underline, fromIndex: 2000, toIndex: 3000)
+
+    // Test mark lookup performance
+    let marks1 = quilt.getActiveMarks(atIndex: 750)
+    #expect(marks1.contains(.bold))
+    #expect(marks1.contains(.italic))
+
+    let marks2 = quilt.getActiveMarks(atIndex: 2500)
+    #expect(marks2.contains(.underline))
+    #expect(!marks2.contains(.bold))
+}
+
+@Test func testLargeDocumentGetFormattedContent() {
+    var quilt = Quilt(user: user)
+
+    // Insert 5,000 characters (smaller to keep test duration reasonable)
+    let text = String(repeating: "a", count: 5_000)
+    for (idx, char) in text.enumerated() {
+        quilt.insert(character: char, atIndex: idx)
+    }
+
+    // Apply multiple overlapping marks
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 2500)
+    quilt.addMark(mark: .italic, fromIndex: 1000, toIndex: 3000)
+
+    // Get formatted content - this should be reasonably fast
+    let formatted = quilt.getFormattedContent()
+    #expect(formatted.count == 5_000)
+
+    // Verify marks are applied correctly
+    #expect(formatted[100].marks.contains(.bold))
+    #expect(formatted[2000].marks.contains(.bold))
+    #expect(formatted[2000].marks.contains(.italic))
+}
+
+@Test func testLargeDocumentDeletions() {
+    var quilt = Quilt(user: user)
+
+    // Insert 1,000 characters
+    let text = String(repeating: "a", count: 1_000)
+    for (idx, char) in text.enumerated() {
+        quilt.insert(character: char, atIndex: idx)
+    }
+
+    // Delete every other character (500 deletions)
+    for _ in stride(from: 0, to: 500, by: 1) {
+        quilt.remove(atIndex: 0)
+    }
+
+    #expect(getString(quilt).count == 500)
+    #expect(quilt.operationLog.count == 1500) // 1000 inserts + 500 removes
+}
+
+@Test func testMergePerformanceWithLargeDocuments() {
+    var quilt1 = Quilt(user: user)
+    var quilt2 = Quilt(user: otherUser)
+
+    // Each user creates a 500-character document
+    let text1 = String(repeating: "a", count: 500)
+    let text2 = String(repeating: "b", count: 500)
+
+    for (idx, char) in text1.enumerated() {
+        quilt1.insert(character: char, atIndex: idx)
+    }
+
+    for (idx, char) in text2.enumerated() {
+        quilt2.insert(character: char, atIndex: idx)
+    }
+
+    // Merge quilt2 into quilt1
+    quilt1.merge(quilt2)
+
+    #expect(quilt1.operationLog.count == 1000)
+    #expect(quilt1.currentContent.count == 1000)
+}
+
 // MARK: - Compaction Tests
 
 @Test func testBasicCompaction() throws {
