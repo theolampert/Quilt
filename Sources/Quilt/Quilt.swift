@@ -14,11 +14,20 @@ public struct Quilt: Sendable {
     private var undoManager = UndoManager()
     private var isUndoRedoInProgress = false  // Flag to prevent recording undo/redo operations
 
+    // Incremental rendering optimization: cache formatted content
+    private var cachedFormattedContent: [(character: Character, marks: Set<MarkType>)]?
+    private var isDirty: Bool = true
+
     public init(user: UUID) {
         self.user = user
     }
 
     private var lastIdx: (OpID, Int)?
+
+    /// Marks the cached formatted content as dirty, requiring recomputation
+    private mutating func invalidateCache() {
+        isDirty = true
+    }
 
     /// Applies a mark operation to the appropriate characters in the content
     /// Implements the Peritext mark application algorithm
@@ -173,6 +182,8 @@ public struct Quilt: Sendable {
     }
 
     private mutating func patch(_ operation: Operation) {
+        invalidateCache()
+
         if case let .insert(character) = operation.type {
             // Determine the marks to inherit
             var inheritedMarks: Set<Operation> = []
@@ -226,6 +237,7 @@ public struct Quilt: Sendable {
     }
 
     public mutating func commit() {
+        invalidateCache()
         currentContent = []
         opIdToIndex.removeAll(keepingCapacity: true)
         for operation in operationLog {
@@ -532,9 +544,16 @@ public struct Quilt: Sendable {
     }
 
     /// Returns a formatted representation of the text with mark information
+    /// Uses caching to avoid recomputing unchanged content
     /// - Returns: An array of tuples containing each character and its active marks
-    public func getFormattedContent() -> [(character: Character, marks: Set<MarkType>)] {
-        currentContent
+    public mutating func getFormattedContent() -> [(character: Character, marks: Set<MarkType>)] {
+        // Return cached result if content hasn't changed
+        if !isDirty, let cached = cachedFormattedContent {
+            return cached
+        }
+
+        // Compute formatted content
+        let result = currentContent
             .filter { !$0.deleted }
             .map { charMetadata in
                 let allMarks = charMetadata.markOpsBefore.union(charMetadata.markOpsAfter)
@@ -554,6 +573,12 @@ public struct Quilt: Sendable {
 
                 return (character: charMetadata.value, marks: resolvedMarks)
             }
+
+        // Cache the result and mark as clean
+        cachedFormattedContent = result
+        isDirty = false
+
+        return result
     }
 
     /// Returns metadata for a character at the given visible index

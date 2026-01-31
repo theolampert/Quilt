@@ -1413,3 +1413,113 @@ func getString(_ doc: Quilt) -> String {
     let after3 = quilt.getFormattedContent()
     #expect(after3.allSatisfy { $0.marks.isEmpty })
 }
+
+@Test func testIncrementalRenderingCaching() {
+    var quilt = Quilt(user: user)
+
+    // Build a document with formatting
+    "Hello World".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    // First call computes and caches
+    let formatted1 = quilt.getFormattedContent()
+    #expect(formatted1.count == 11)
+
+    // Second call should return cached result (no changes made)
+    let formatted2 = quilt.getFormattedContent()
+    #expect(formatted2.count == 11)
+    #expect(formatted1[0].marks == formatted2[0].marks)
+
+    // Verify the cached results are identical
+    for idx in 0..<formatted1.count {
+        #expect(formatted1[idx].character == formatted2[idx].character)
+        #expect(formatted1[idx].marks == formatted2[idx].marks)
+    }
+
+    // Making a change should invalidate cache
+    quilt.insert(character: "!", atIndex: 11)
+
+    // Next call recomputes
+    let formatted3 = quilt.getFormattedContent()
+    #expect(formatted3.count == 12)
+}
+
+@Test func testCacheInvalidationOnInsert() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Cache the result
+    let formatted1 = quilt.getFormattedContent()
+    #expect(formatted1.count == 4)
+
+    // Insert should invalidate cache
+    quilt.insert(character: "!", atIndex: 4)
+
+    let formatted2 = quilt.getFormattedContent()
+    #expect(formatted2.count == 5)
+    #expect(formatted2[4].character == "!")
+}
+
+@Test func testCacheInvalidationOnRemove() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Cache the result
+    let formatted1 = quilt.getFormattedContent()
+    #expect(formatted1.count == 4)
+
+    // Remove should invalidate cache
+    quilt.remove(atIndex: 3)
+
+    let formatted2 = quilt.getFormattedContent()
+    #expect(formatted2.count == 3)
+}
+
+@Test func testCacheInvalidationOnMarkAdd() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Cache the result
+    let formatted1 = quilt.getFormattedContent()
+    #expect(formatted1[0].marks.isEmpty)
+
+    // Adding mark should invalidate cache
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    let formatted2 = quilt.getFormattedContent()
+    #expect(formatted2[0].marks.contains(.bold))
+}
+
+@Test func testCacheInvalidationOnMarkRemove() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    // Cache the result
+    let formatted1 = quilt.getFormattedContent()
+    #expect(formatted1[0].marks.contains(.bold))
+
+    // Removing mark should invalidate cache
+    quilt.removeMark(mark: .bold, fromIndex: 0, toIndex: 4)
+
+    let formatted2 = quilt.getFormattedContent()
+    #expect(formatted2[0].marks.isEmpty)
+}
+
+@Test func testCacheInvalidationOnMerge() {
+    var quilt1 = Quilt(user: user)
+    var quilt2 = Quilt(user: otherUser)
+
+    "Test".forEach { quilt1.insert(character: $0, atIndex: quilt1.text.count) }
+    "More".forEach { quilt2.insert(character: $0, atIndex: quilt2.text.count) }
+
+    // Cache the result
+    let formatted1 = quilt1.getFormattedContent()
+    #expect(formatted1.count == 4)
+
+    // Merge should invalidate cache
+    quilt1.merge(quilt2)
+
+    let formatted2 = quilt1.getFormattedContent()
+    #expect(formatted2.count == 8)
+}
