@@ -13,11 +13,11 @@ let user = UUID(uuidString: "E2DFDB75-A3D9-4B55-9312-111EF297D566")!
 let otherUser = UUID(uuidString: "F3DFDB75-A3D9-4B55-9312-111EF297D567")!
 
 func getString(_ doc: Quilt) -> String {
-    doc.currentContent.reduce(into: "") { acc, curr in
-        if case let .insert(character) = curr.type {
-            acc.append(character)
+    doc.currentContent
+        .filter { !$0.deleted }
+        .reduce(into: "") { acc, curr in
+            acc.append(curr.value)
         }
-    }
 }
 
 @Test func testAddRemoveOps() throws {
@@ -61,7 +61,8 @@ func getString(_ doc: Quilt) -> String {
     quilt.insert(character: "l", atIndex: 3)
     quilt.insert(character: "o", atIndex: 4)
 
-    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 4)
+    // Mark all 5 characters (0-4 inclusive, so toIndex is 5)
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
 
     #expect(quilt.operationLog[5] == Operation(
         opId: OpID(counter: 5, userID: user),
@@ -75,7 +76,7 @@ func getString(_ doc: Quilt) -> String {
     quilt.removeMark(
         mark: .bold,
         fromIndex: 0,
-        toIndex: 4
+        toIndex: 5
     )
 
     #expect(quilt.operationLog[6] == Operation(
@@ -241,6 +242,194 @@ func getString(_ doc: Quilt) -> String {
     // Should still work by inserting at the end
     quilt.insert(character: "A", atIndex: 999)
     #expect(quilt.operationLog.count == 1)
+}
+
+// MARK: - Rich Text Formatting Tests
+
+@Test func testMarkApplication() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "H", atIndex: 0)
+    quilt.insert(character: "e", atIndex: 1)
+    quilt.insert(character: "l", atIndex: 2)
+    quilt.insert(character: "l", atIndex: 3)
+    quilt.insert(character: "o", atIndex: 4)
+
+    // Mark all 5 characters (0-4 inclusive, so toIndex is 5)
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    // Check that all characters have bold mark
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 5)
+
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.bold))
+    }
+}
+
+@Test func testFormattingInheritance() {
+    var quilt = Quilt(user: user)
+    quilt.insert(character: "H", atIndex: 0)
+    quilt.insert(character: "e", atIndex: 1)
+
+    // Apply bold to "He" (0-1 inclusive, so toIndex is 2)
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 2)
+
+    // Insert "l" after "e" - should inherit bold
+    quilt.insert(character: "l", atIndex: 2)
+
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 3)
+
+    // All three characters should be bold
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.bold))
+    }
+}
+
+@Test func testOverlappingMarks() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply bold to entire word (0-4 inclusive, so toIndex is 5)
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    // Apply italic to last three letters (2-4 inclusive, so toIndex is 5)
+    quilt.addMark(mark: .italic, fromIndex: 2, toIndex: 5)
+
+    let formattedContent = quilt.getFormattedContent()
+
+    // First two chars: bold only
+    #expect(formattedContent[0].marks.contains(.bold))
+    #expect(!formattedContent[0].marks.contains(.italic))
+    #expect(formattedContent[1].marks.contains(.bold))
+    #expect(!formattedContent[1].marks.contains(.italic))
+
+    // Last three chars: both bold and italic
+    #expect(formattedContent[2].marks.contains(.bold))
+    #expect(formattedContent[2].marks.contains(.italic))
+    #expect(formattedContent[3].marks.contains(.bold))
+    #expect(formattedContent[3].marks.contains(.italic))
+    #expect(formattedContent[4].marks.contains(.bold))
+    #expect(formattedContent[4].marks.contains(.italic))
+}
+
+@Test func testTombstoneWithMarks() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark all characters (0-4 inclusive, so toIndex is 5)
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    // Remove middle character
+    quilt.remove(atIndex: 2)
+
+    #expect(quilt.text == "Helo")
+
+    // Remaining characters should still have formatting
+    let formattedContent = quilt.getFormattedContent()
+    #expect(formattedContent.count == 4)
+
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.bold))
+    }
+}
+
+@Test func testMarkConflictResolution() {
+    var quilt = Quilt(user: user)
+    "Test".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Apply red color (0-3 inclusive, so toIndex is 4)
+    quilt.addMark(mark: .color("red"), fromIndex: 0, toIndex: 4)
+
+    // Apply blue color (should override red due to last-write-wins)
+    quilt.addMark(mark: .color("blue"), fromIndex: 0, toIndex: 4)
+
+    let formattedContent = quilt.getFormattedContent()
+
+    // All characters should have blue, not red
+    for (_, marks) in formattedContent {
+        #expect(marks.contains(.color("blue")))
+        #expect(!marks.contains(.color("red")))
+    }
+}
+
+@Test func testConcurrentMarkOperations() {
+    var doc1 = Quilt(user: user)
+    var doc2 = Quilt(user: otherUser)
+
+    "Hello".forEach { doc1.insert(character: $0, atIndex: doc1.text.count) }
+    doc2.merge(doc1)
+
+    // Both apply bold to same range concurrently (0-4 inclusive, so toIndex is 5)
+    doc1.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+    doc2.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    doc1.merge(doc2)
+    doc2.merge(doc1)
+
+    // Should converge to same state
+    #expect(doc1.text == doc2.text)
+    #expect(doc1.text == "Hello")
+
+    let formatted1 = doc1.getFormattedContent()
+    let formatted2 = doc2.getFormattedContent()
+
+    #expect(formatted1.count == formatted2.count)
+
+    // All characters should be bold in both documents
+    for (_, marks) in formatted1 {
+        #expect(marks.contains(.bold))
+    }
+    for (_, marks) in formatted2 {
+        #expect(marks.contains(.bold))
+    }
+}
+
+@Test func testMarkRemoval() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark all characters (0-4 inclusive, so toIndex is 5)
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+    quilt.removeMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    let formattedContent = quilt.getFormattedContent()
+
+    // No characters should have bold
+    for (_, marks) in formattedContent {
+        #expect(!marks.contains(.bold))
+    }
+}
+
+@Test func testGetActiveMarks() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Bold on indices 1-2 (fromIndex 1, toIndex 3)
+    quilt.addMark(mark: .bold, fromIndex: 1, toIndex: 3)
+    // Italic on indices 2-3 (fromIndex 2, toIndex 4)
+    quilt.addMark(mark: .italic, fromIndex: 2, toIndex: 4)
+
+    // First char (index 0): no marks
+    #expect(quilt.getActiveMarks(atIndex: 0).isEmpty)
+
+    // Second char (index 1): bold only
+    let marks1 = quilt.getActiveMarks(atIndex: 1)
+    #expect(marks1.contains(.bold))
+    #expect(!marks1.contains(.italic))
+
+    // Third char (index 2): both bold and italic
+    let marks2 = quilt.getActiveMarks(atIndex: 2)
+    #expect(marks2.contains(.bold))
+    #expect(marks2.contains(.italic))
+
+    // Fourth char (index 3): italic only
+    let marks3 = quilt.getActiveMarks(atIndex: 3)
+    #expect(!marks3.contains(.bold))
+    #expect(marks3.contains(.italic))
+
+    // Fifth char (index 4): no marks
+    #expect(quilt.getActiveMarks(atIndex: 4).isEmpty)
 }
 
 @Test func testPerf() {
