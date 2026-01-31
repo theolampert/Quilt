@@ -9,16 +9,19 @@ Last Updated: 2026-01-31
 - ✅ Additional mark types (link, fontFamily, fontSize, highlight)
 - ✅ Undo/redo support with compensating operations
 - ✅ OpID index optimization (24-44% performance improvements)
-- ✅ 60 comprehensive tests including performance tests (all passing)
+- ✅ Incremental rendering optimization with caching
+- ✅ Memory profiling and documentation
+- ✅ 73 comprehensive tests including performance and memory tests (all passing)
 - ✅ Zero compiler warnings
-- 🔄 Continue working on remaining planned features
+- 🔄 Continue working on Priority 3 and 4 features
 
 **Current Status:**
 1. ✅ All Priority 1 tasks completed
-2. 🔄 Priority 2 tasks in progress
-3. ✅ All tests pass (60/60)
-4. ✅ All warnings addressed
-5. ✅ Code quality checks pass
+2. ✅ All Priority 2 tasks completed
+3. 🔄 Priority 3 tasks starting
+4. ✅ All tests pass (73/73)
+5. ✅ All warnings addressed
+6. ✅ Code quality checks pass
 
 ## Overview
 This document tracks the implementation progress for the Quilt CRDT library. It serves as a persistent checkpoint for the autonomous Ralph loop, allowing fresh context on each iteration.
@@ -88,13 +91,14 @@ This document tracks the implementation progress for the Quilt CRDT library. It 
 
 ## In Progress 🔄
 
-**Current Focus: Priority 2 Tasks**
+**Current Focus: Priority 3 Tasks**
 
 Next tasks to implement:
-1. Incremental rendering optimization (cache formatted content, track dirty regions)
-2. Memory profiling (add benchmarks, document memory characteristics)
+1. Persistence layer (serialize/deserialize, versioning, JSON & binary formats)
+2. Enhanced test coverage (fuzzing, property-based testing, stress tests)
+3. DocC documentation (API docs, usage examples, architecture diagrams)
 
-These are planned Priority 2 tasks and should be implemented before marking the plan as complete.
+Priority 2 is complete. Working through Priority 3 before moving to Priority 4.
 
 ---
 
@@ -137,19 +141,22 @@ These are planned Priority 2 tasks and should be implemented before marking the 
   - ✅ 5 new performance tests added (60 total tests)
   - **Files:** `Quilt.swift` (opIdToIndex map), `QuiltTests.swift` (5 perf tests)
 
-- [ ] **Incremental rendering optimization**
-  - Only recompute changed regions
-  - Cache formatted content
-  - Track dirty regions and avoid reprocessing unchanged content
-  - **Impact:** Significant performance gains for large documents with localized edits
-  - **Files:** `Quilt.swift` (add caching layer)
+- [x] **Incremental rendering optimization** ✅ COMPLETED 2026-01-31
+  - ✅ Implemented caching of formatted content
+  - ✅ Added dirty flag tracking to avoid reprocessing unchanged content
+  - ✅ Cache automatically invalidated on any mutation
+  - ✅ 6 new tests for cache behavior and invalidation (66 total tests)
+  - **Impact:** Eliminates redundant computation for repeated getFormattedContent() calls
+  - **Files:** `Quilt.swift` (cachedFormattedContent, isDirty), `QuiltTests.swift` (6 cache tests)
 
-- [ ] **Memory profiling**
-  - Measure memory usage with large operation logs
-  - Identify optimization opportunities
-  - Add memory benchmarks to test suite
-  - Document memory characteristics for users
-  - **Files:** Add profiling tests to `QuiltTests.swift`
+- [x] **Memory profiling** ✅ COMPLETED 2026-01-31
+  - ✅ Added 7 comprehensive memory profiling tests
+  - ✅ Documented memory characteristics for various document sizes
+  - ✅ Measured impact of tombstones, compaction, marks, and merges
+  - ✅ Per-operation overhead: ~48-64 bytes documented
+  - ✅ Total footprint for 10K chars: ~1.5-2.5 MB documented
+  - ✅ 7 new memory tests added (73 total tests)
+  - **Files:** `QuiltTests.swift` (7 memory profiling tests with detailed comments)
 
 ### Priority 3: Developer Experience
 - [ ] **Persistence layer**
@@ -239,6 +246,10 @@ Previously fixed (2026-01-31):
 - Performance bottleneck: O(n) linear scans in position lookups can be eliminated with OpID-to-index dictionary
 - Maintaining an index incrementally on insert (with offset updates) is more efficient than rebuilding on every lookup
 - Dictionary-based indexing provides 24-44% performance improvements on large documents (10K+ characters)
+- Caching formatted content eliminates redundant computation when content hasn't changed
+- Making getFormattedContent() mutating is acceptable since all usage is on var bindings in practice
+- Memory footprint grows linearly with operations: ~48-64 bytes per operation, ~64-96 bytes per character
+- Compaction effectiveness depends heavily on edit patterns: references keep most operations alive
 
 ### Code Quality Standards
 - All types must be Codable, Sendable, and Hashable where appropriate
