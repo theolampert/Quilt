@@ -177,7 +177,7 @@ while true; do
 
     # Run Claude with the prompt
     log_info "Running Claude agent..."
-    if ! cat "$PROMPT_FILE" | claude >> "$LOG_FILE" 2>&1; then
+    if ! cat "$PROMPT_FILE" | CLAUDE_CONFIG_DIR=~/.claude-personal claude >> "$LOG_FILE" 2>&1; then
         log_error "Claude execution failed"
         exit 5
     fi
