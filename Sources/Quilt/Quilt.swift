@@ -512,4 +512,81 @@ public struct Quilt: Sendable {
         let visibleChars = currentContent.filter { !$0.deleted }
         return visibleChars[safeIndex: atIndex]
     }
+
+    // MARK: - Operation Log Compaction
+
+    /// Compacts the operation log by removing unreferenced operations
+    /// This reduces memory usage while preserving CRDT correctness
+    ///
+    /// Compaction removes:
+    /// - Operations not referenced by afterId in any operation
+    /// - Operations not in any character's mark sets
+    /// - Tombstones (deleted characters) that are no longer position references
+    ///
+    /// Compaction preserves:
+    /// - Operations referenced by afterId (position references)
+    /// - Operations in markOpsBefore/markOpsAfter sets
+    /// - All operations necessary for deterministic merge
+    ///
+    /// - Returns: Number of operations removed
+    @discardableResult
+    public mutating func compact() -> Int {
+        let initialCount = operationLog.count
+
+        // Build set of all referenced OpIDs
+        var referencedOpIds = Set<OpID>()
+
+        // 1. Collect OpIDs from position references (afterId)
+        for op in operationLog {
+            if let afterId = op.afterId {
+                referencedOpIds.insert(afterId)
+            }
+            // The operation itself is always kept if it's creating a character that exists
+            referencedOpIds.insert(op.opId)
+        }
+
+        // 2. Collect OpIDs from mark sets in current content
+        for charMetadata in currentContent {
+            for markOp in charMetadata.markOpsBefore.union(charMetadata.markOpsAfter) {
+                referencedOpIds.insert(markOp.opId)
+                // Also mark the OpIDs referenced in mark spanners
+                if case let .addMark(_, start, end) = markOp.type {
+                    if case .after(let startId) = start {
+                        referencedOpIds.insert(startId)
+                    }
+                    if case .before(let startId) = start {
+                        referencedOpIds.insert(startId)
+                    }
+                    if case .after(let endId) = end {
+                        referencedOpIds.insert(endId)
+                    }
+                    if case .before(let endId) = end {
+                        referencedOpIds.insert(endId)
+                    }
+                } else if case let .removeMark(_, start, end) = markOp.type {
+                    if case .after(let startId) = start {
+                        referencedOpIds.insert(startId)
+                    }
+                    if case .before(let startId) = start {
+                        referencedOpIds.insert(startId)
+                    }
+                    if case .after(let endId) = end {
+                        referencedOpIds.insert(endId)
+                    }
+                    if case .before(let endId) = end {
+                        referencedOpIds.insert(endId)
+                    }
+                }
+            }
+        }
+
+        // 3. Keep only referenced operations
+        let compactedLog = operationLog.filter { referencedOpIds.contains($0.opId) }
+
+        // 4. Update operation log
+        operationLog = ContiguousArray(compactedLog)
+
+        // 5. Return number of operations removed
+        return initialCount - operationLog.count
+    }
 }

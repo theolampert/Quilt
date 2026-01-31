@@ -748,3 +748,178 @@ func getString(_ doc: Quilt) -> String {
 
     #expect(quilt.operationLog.count == 2136)
 }
+
+// MARK: - Compaction Tests
+
+@Test func testBasicCompaction() throws {
+    var quilt = Quilt(user: user)
+
+    // Insert characters
+    quilt.insert(character: "H", atIndex: 0)
+    quilt.insert(character: "e", atIndex: 1)
+    quilt.insert(character: "l", atIndex: 2)
+    quilt.insert(character: "l", atIndex: 3)
+    quilt.insert(character: "o", atIndex: 4)
+
+    let initialCount = quilt.operationLog.count
+    #expect(initialCount == 5)
+
+    // Compaction should not remove any operations (all are position references)
+    let removed = quilt.compact()
+    #expect(removed == 0)
+    #expect(quilt.operationLog.count == 5)
+
+    // Verify document still works correctly
+    #expect(getString(quilt) == "Hello")
+}
+
+@Test func testCompactionWithDeletions() throws {
+    var quilt = Quilt(user: user)
+
+    // Insert and delete some characters
+    quilt.insert(character: "A", atIndex: 0)
+    quilt.insert(character: "B", atIndex: 1)
+    quilt.insert(character: "C", atIndex: 2)
+    quilt.remove(atIndex: 1) // Remove B
+
+    #expect(quilt.operationLog.count == 4) // 3 inserts + 1 remove
+    #expect(getString(quilt) == "AC")
+
+    // Compact - should keep all operations since they're all referenced
+    let removed = quilt.compact()
+
+    // All operations should be kept (position references and active characters)
+    #expect(removed == 0)
+    #expect(getString(quilt) == "AC")
+}
+
+@Test func testCompactionWithMarks() throws {
+    var quilt = Quilt(user: user)
+
+    // Create text
+    quilt.insert(character: "H", atIndex: 0)
+    quilt.insert(character: "e", atIndex: 1)
+    quilt.insert(character: "l", atIndex: 2)
+    quilt.insert(character: "l", atIndex: 3)
+    quilt.insert(character: "o", atIndex: 4)
+
+    // Add mark
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    let beforeCompaction = quilt.operationLog.count
+    #expect(beforeCompaction == 6) // 5 inserts + 1 addMark operation
+
+    // Compact
+    let removed = quilt.compact()
+
+    // All operations should be kept (referenced by marks and positions)
+    #expect(removed == 0)
+
+    // Verify marks still work
+    let activeMarks = quilt.getActiveMarks(atIndex: 0)
+    #expect(activeMarks.contains(.bold))
+}
+
+@Test func testCompactionPreservesDocumentState() throws {
+    var quilt = Quilt(user: user)
+
+    // Create complex document
+    quilt.insert(character: "T", atIndex: 0)
+    quilt.insert(character: "e", atIndex: 1)
+    quilt.insert(character: "s", atIndex: 2)
+    quilt.insert(character: "t", atIndex: 3)
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 2)
+    quilt.addMark(mark: .italic, fromIndex: 2, toIndex: 4)
+
+    let textBefore = getString(quilt)
+    let contentBefore = quilt.getFormattedContent()
+
+    // Compact
+    quilt.compact()
+
+    // Verify state is preserved
+    let textAfter = getString(quilt)
+    let contentAfter = quilt.getFormattedContent()
+
+    #expect(textBefore == textAfter)
+    #expect(contentBefore.count == contentAfter.count)
+
+    // Verify marks are preserved
+    for (idx, item) in contentAfter.enumerated() {
+        #expect(item.character == contentBefore[idx].character)
+        #expect(item.marks == contentBefore[idx].marks)
+    }
+}
+
+@Test func testCompactionAfterMerge() throws {
+    var quilt1 = Quilt(user: user)
+    var quilt2 = Quilt(user: otherUser)
+
+    // Both add text
+    quilt1.insert(character: "A", atIndex: 0)
+    quilt1.insert(character: "B", atIndex: 1)
+    quilt2.insert(character: "X", atIndex: 0)
+    quilt2.insert(character: "Y", atIndex: 1)
+
+    // Merge
+    quilt1.merge(quilt2)
+
+    let textBefore = getString(quilt1)
+
+    // Compact
+    let removed = quilt1.compact()
+
+    // Should preserve all operations (all are position references)
+    #expect(removed == 0)
+    #expect(getString(quilt1) == textBefore)
+}
+
+@Test func testCompactionIdempotent() throws {
+    var quilt = Quilt(user: user)
+
+    quilt.insert(character: "T", atIndex: 0)
+    quilt.insert(character: "e", atIndex: 1)
+    quilt.insert(character: "s", atIndex: 2)
+    quilt.insert(character: "t", atIndex: 3)
+
+    // First compaction
+    quilt.compact()
+    let count1 = quilt.operationLog.count
+
+    // Second compaction should remove nothing more
+    let removed2 = quilt.compact()
+    let count2 = quilt.operationLog.count
+
+    #expect(removed2 == 0)
+    #expect(count1 == count2)
+}
+
+@Test func testCompactionWithOverlappingMarks() throws {
+    var quilt = Quilt(user: user)
+
+    // Create text
+    for char in "Hello World" {
+        quilt.insert(character: char, atIndex: quilt.currentContent.filter { !$0.deleted }.count)
+    }
+
+    // Add overlapping marks
+    quilt.addMark(mark: .bold, fromIndex: 0, toIndex: 5)      // "Hello"
+    quilt.addMark(mark: .italic, fromIndex: 6, toIndex: 11)   // "World"
+    quilt.addMark(mark: .underline, fromIndex: 3, toIndex: 8) // "lo Wo"
+
+    let textBefore = getString(quilt)
+    let formattedBefore = quilt.getFormattedContent()
+
+    // Compact
+    quilt.compact()
+
+    // Verify everything is preserved
+    #expect(getString(quilt) == textBefore)
+    let formattedAfter = quilt.getFormattedContent()
+
+    #expect(formattedBefore.count == formattedAfter.count)
+    for (idx, item) in formattedAfter.enumerated() {
+        #expect(item.character == formattedBefore[idx].character)
+        #expect(item.marks == formattedBefore[idx].marks)
+    }
+}
