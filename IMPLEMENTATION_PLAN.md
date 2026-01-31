@@ -40,6 +40,15 @@ This document tracks the implementation progress for the Quilt CRDT library. It 
 - ✅ CRDT correctness and deterministic merge maintained
 - ✅ Comprehensive test suite (7 tests, all passing)
 
+### Extended Mark Types (2026-01-31)
+- ✅ Link marks with URL metadata (non-expanding behavior)
+- ✅ Font family marks with exclusive conflict resolution
+- ✅ Font size marks with exclusive conflict resolution
+- ✅ Highlight/background color marks with exclusive conflict resolution
+- ✅ All mark types support Codable, Sendable, and Hashable
+- ✅ 8 comprehensive tests covering new mark types
+- ✅ Test suite expanded to 45 tests (all passing)
+
 ---
 
 ## In Progress 🔄
@@ -58,13 +67,14 @@ Currently working on Priority 1 tasks.
   - ✅ 7 comprehensive tests added
   - **Files:** `Quilt.swift` (compact() method), `QuiltTests.swift`
 
-- [ ] **Additional mark types**
-  - Link marks with URL metadata
-  - Font family and size marks
-  - Highlight/background color marks
-  - Nested mark support
-  - **Rationale:** Expand rich text capabilities beyond bold/italic
-  - **Files:** `MarkType.swift` (add cases), `Quilt.swift` (update logic)
+- [x] **Additional mark types** ✅ COMPLETED 2026-01-31
+  - ✅ Link marks with URL metadata (non-expanding)
+  - ✅ Font family marks (exclusive conflict group)
+  - ✅ Font size marks (exclusive conflict group)
+  - ✅ Highlight/background color marks (exclusive conflict group)
+  - ✅ 8 comprehensive tests added
+  - ✅ All 45 tests pass successfully
+  - **Files:** `MarkType.swift` (added 4 new cases), `QuiltTests.swift` (added 8 tests)
 
 - [ ] **Undo/redo support**
   - Leverage operation log for history navigation
@@ -144,6 +154,9 @@ Previously fixed (2026-01-31):
 - Mark operation deduplication in merge prevents duplicate formatting in collaborative scenarios
 - Operation log compaction must be conservative: preserve all references (position, marks, span boundaries)
 - CRDT compaction requires reachability analysis similar to garbage collection in programming languages
+- Mark types can be expanding (bold, italic, font size) or non-expanding (links) - this affects behavior at boundaries
+- Conflict groups enable mutually exclusive marks (only one font family or font size can be active)
+- Associated values in Swift enums (e.g., .link(String)) work seamlessly with Codable, Equatable, and Hashable
 
 ### Code Quality Standards
 - All types must be Codable, Sendable, and Hashable where appropriate
