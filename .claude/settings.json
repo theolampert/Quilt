@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(swift build*)",
+      "Bash(swift test*)",
+      "Bash(swift package*)",
+      "Bash(ls*)",
+      "Bash(find*)",
+      "Bash(cat*)",
+      "Bash(grep*)",
+      "Bash(tree*)",
+      "Bash(pwd*)",
+      "Bash(which*)",
+      "Bash(echo*)",
+      "Read(Package.swift)",
+      "Read(Package.resolved)",
+      "Read(.swiftlint.yml)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(secrets/**)"
+    ]
+  }
+}

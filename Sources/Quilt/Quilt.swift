@@ -25,7 +25,8 @@ public struct Quilt: Sendable {
     ) {
         // Find the start and end positions based on span markers
         guard let startIdx = findPosition(for: start),
-              let endIdx = findPosition(for: end) else {
+              let endIdx = findPosition(for: end),
+              startIdx <= endIdx else {
             return
         }
 
@@ -45,28 +46,21 @@ public struct Quilt: Sendable {
                 currentContent[startIdx].markOpsAfter.insert(operation)
             }
 
-            // Step 3: Apply to all characters in the range
-            for idx in (startIdx + 1)..<endIdx {
-                // Middle characters: inherit the mark
-                currentContent[idx].markOpsBefore.insert(operation)
+            // Step 3: Apply to middle characters (between start and end)
+            if startIdx + 1 < endIdx {
+                for idx in (startIdx + 1)..<endIdx {
+                    currentContent[idx].markOpsBefore.insert(operation)
+                }
             }
 
-            // Step 4: Handle end position based on anchor type
+            // Step 4: Add to end character based on anchor type
+            // The end character is always included in the range (since toIndex-1 was used to calculate it)
             if startIdx != endIdx {
                 switch end {
                 case .before:
                     currentContent[endIdx].markOpsBefore.insert(operation)
                 case .after:
                     currentContent[endIdx].markOpsAfter.insert(operation)
-                }
-            }
-
-            // Step 5: Create empty set at position after end
-            if endIdx < currentContent.count - 1 {
-                // Clear markOpsBefore for the next character to prevent bleeding
-                // Only if we're using .before anchor on end
-                if case .before = end {
-                    // Don't clear, just ensure the mark doesn't extend beyond
                 }
             }
         } else {
@@ -107,17 +101,46 @@ public struct Quilt: Sendable {
             return []
         }
 
-        // Scan for tombstones: if inserting after a deleted character, look further back
+        // First, check tombstones for .after end anchors (mark boundaries that should be respected)
         var scanIdx = afterIndex
         while scanIdx >= 0 && currentContent[scanIdx].deleted {
+            let tombstone = currentContent[scanIdx]
+            // Check if any marks end at this tombstone with .after anchor
+            for op in tombstone.markOpsAfter {
+                if case let .addMark(_, _, end) = op.type {
+                    if case .after(let endOpId) = end, endOpId == tombstone.opId {
+                        // Found a mark that ends after this tombstone
+                        // Don't inherit marks beyond this boundary
+                        return []
+                    }
+                }
+            }
             scanIdx -= 1
         }
 
         if scanIdx >= 0 {
-            // Combine both markOpsBefore and markOpsAfter to get all active marks
-            // The union represents all marks that are active at this position
-            let allMarks = currentContent[scanIdx].markOpsBefore.union(currentContent[scanIdx].markOpsAfter)
-            return allMarks
+            let char = currentContent[scanIdx]
+
+            // Start with marks from markOpsBefore (these are always inherited)
+            var inheritedMarks = char.markOpsBefore
+
+            // For markOpsAfter, we need to check if the mark ends here with .after anchor
+            // If a mark ends with .after(thisChar), it should NOT be inherited
+            for op in char.markOpsAfter {
+                // Check if this operation ends at this character with .after anchor
+                var shouldInherit = true
+                if case let .addMark(_, _, end) = op.type {
+                    if case .after(let endOpId) = end, endOpId == char.opId {
+                        // Mark ends after this character - don't inherit
+                        shouldInherit = false
+                    }
+                }
+                if shouldInherit {
+                    inheritedMarks.insert(op)
+                }
+            }
+
+            return inheritedMarks
         }
 
         return []
@@ -241,7 +264,10 @@ public struct Quilt: Sendable {
         // Convert visible indices to internal indices
         // toIndex is exclusive, so the last character to mark is at toIndex-1
         let visibleChars = currentContent.filter { !$0.deleted }
-        guard fromIndex < visibleChars.count && toIndex > 0 && toIndex <= visibleChars.count else { return }
+        guard fromIndex >= 0,
+              toIndex > fromIndex,  // toIndex must be greater than fromIndex (exclusive range)
+              fromIndex < visibleChars.count,
+              toIndex <= visibleChars.count else { return }
 
         // Use .before for start (always) and appropriate anchor type for end based on mark type
         let start: SpanMarker = .before(visibleChars[fromIndex].opId)
@@ -270,7 +296,10 @@ public struct Quilt: Sendable {
         // Convert visible indices to internal indices
         // toIndex is exclusive, so the last character to unmark is at toIndex-1
         let visibleChars = currentContent.filter { !$0.deleted }
-        guard fromIndex < visibleChars.count && toIndex > 0 && toIndex <= visibleChars.count else { return }
+        guard fromIndex >= 0,
+              toIndex > fromIndex,  // toIndex must be greater than fromIndex (exclusive range)
+              fromIndex < visibleChars.count,
+              toIndex <= visibleChars.count else { return }
 
         // Use .before for start (always) and appropriate anchor type for end based on mark type
         let start: SpanMarker = .before(visibleChars[fromIndex].opId)
@@ -315,7 +344,8 @@ public struct Quilt: Sendable {
                 }
 
                 if duplicates.count > 1 && !processed.contains(op.opId) {
-                    let winner = duplicates.min { $0.opId < $1.opId }!
+                    // Use max (greatest OpID) per Peritext spec: "winning operation is the one with the greater counter"
+                    let winner = duplicates.max { $0.opId < $1.opId }!
                     deduped.append(winner)
                     processed.formUnion(duplicates.map { $0.opId })
                 } else if !processed.contains(op.opId) {
@@ -333,7 +363,8 @@ public struct Quilt: Sendable {
                 }
 
                 if duplicates.count > 1 && !processed.contains(op.opId) {
-                    let winner = duplicates.min { $0.opId < $1.opId }!
+                    // Use max (greatest OpID) per Peritext spec: "winning operation is the one with the greater counter"
+                    let winner = duplicates.max { $0.opId < $1.opId }!
                     deduped.append(winner)
                     processed.formUnion(duplicates.map { $0.opId })
                 } else if !processed.contains(op.opId) {
@@ -351,7 +382,8 @@ public struct Quilt: Sendable {
                 }
 
                 if duplicates.count > 1 && !processed.contains(op.opId) {
-                    let winner = duplicates.min { $0.opId < $1.opId }!
+                    // Use max (greatest OpID) per Peritext spec: "winning operation is the one with the greater counter"
+                    let winner = duplicates.max { $0.opId < $1.opId }!
                     deduped.append(winner)
                     processed.formUnion(duplicates.map { $0.opId })
                 } else if !processed.contains(op.opId) {

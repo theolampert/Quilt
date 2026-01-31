@@ -2,9 +2,13 @@
 
 This document provides context for AI agents (like Claude Code) working with the Quilt codebase.
 
+> **📋 For detailed Peritext implementation specification, see [specs/peritext-implementation.md](specs/peritext-implementation.md)**
+
 ## Project Overview
 
 **Quilt** is an operation-based Conflict-free Replicated Data Type (CRDT) library for rich text editing in Swift. It enables collaborative editing where multiple users can make concurrent edits that automatically merge without conflicts while preserving formatting intent.
+
+Quilt implements the **Peritext CRDT** as described in the [Ink & Switch paper](https://www.inkandswitch.com/peritext/), providing sophisticated rich-text formatting with intent preservation.
 
 ### Key Concepts
 
@@ -29,10 +33,17 @@ All core types are in `/Sources/Quilt/`:
 
 1. **`Quilt.swift`** - Main document class
    - `operationLog: [Operation]` - Complete history of operations
-   - `currentContent: [Character]` - Current text state (derived from operations)
+   - `currentContent: [CharacterMetadata]` - Current text state with rich metadata (derived from operations)
    - `counter: Int` - Local operation sequence number
    - `userId: UUID` - Unique identifier for this document instance
-   - Key methods: `insert()`, `remove()`, `addMark()`, `removeMark()`, `merge()`, `commit()`
+   - Key methods: `insert()`, `remove()`, `addMark()`, `removeMark()`, `merge()`, `commit()`, `getActiveMarks()`, `getFormattedContent()`
+
+1a. **`CharacterMetadata.swift`** - Character with formatting metadata (Peritext)
+   - `opId: OpID` - Unique identifier for this character
+   - `value: Character` - The actual character
+   - `deleted: Bool` - Tombstone flag for deletions
+   - `markOpsBefore: Set<Operation>` - Mark operations starting/ending before this character
+   - `markOpsAfter: Set<Operation>` - Mark operations starting/ending after this character
 
 2. **`Operation.swift`** - Individual change representation
    - `opId: OpID` - Unique operation identifier
@@ -52,7 +63,8 @@ All core types are in `/Sources/Quilt/`:
    - `.removeMark(MarkType, SpanMarker, SpanMarker)` - Remove formatting
 
 5. **`MarkType.swift`** - Formatting options
-   - `.bold`, `.italic`, `.underline`
+   - `.bold`, `.italic`, `.underline` - Expanding marks (grow when text inserted at boundaries)
+   - `.color(String)` - Exclusive mark (conflicts resolved by last-write-wins)
 
 6. **`SpanMarker.swift`** - Range boundary markers
    - `.before(OpID)`, `.after(OpID)` - Position relative to operations
@@ -78,6 +90,7 @@ Located in `Quilt.swift:merge()`:
 Quilt/
 ├── Sources/Quilt/
 │   ├── Quilt.swift              # Main document class
+│   ├── CharacterMetadata.swift # Character with formatting metadata
 │   ├── Operation.swift          # Operation model
 │   ├── OpID.swift              # Operation identifier
 │   ├── OpType.swift            # Operation types enum
@@ -86,9 +99,12 @@ Quilt/
 │   ├── Array+safeIndex.swift  # Safe array indexing utility
 │   └── Character+Codable.swift # Character serialization
 ├── Tests/QuiltTests/
-│   └── QuiltTests.swift        # Comprehensive test suite
+│   └── QuiltTests.swift        # Comprehensive test suite (20 tests)
+├── specs/
+│   └── peritext-implementation.md # Detailed Peritext implementation spec
 ├── Package.swift               # SPM package definition
 ├── .swiftlint.yml             # Linting rules
+├── agents.md                   # AI agent guide (this file)
 └── .github/workflows/test.yml # CI configuration
 ```
 
@@ -172,16 +188,42 @@ The merge algorithm is in `Quilt.swift:merge()`. Key considerations:
 4. **Immutable operations**: Never modify an operation after creation; create a new one
 5. **Safe indexing**: Use `Array.subscript(safeIndex:)` extension to avoid crashes
 6. **Deduplication**: The merge algorithm deduplicates based on character AND position; changing this affects intent preservation
+7. **Visible vs Internal indices**: Public APIs use visible indices (exclude tombstones), internal methods use internal indices (include tombstones)
+8. **Tombstones stay in memory**: Deleted characters remain as tombstones; not removed until compaction (not yet implemented)
+9. **toIndex is exclusive**: In `addMark(fromIndex:toIndex:)`, toIndex is exclusive (standard range semantics)
+10. **Mark inheritance**: Newly inserted characters inherit formatting from context automatically
+11. **Conflict resolution**: Last-write-wins for exclusive marks (e.g., colors); determined by OpID ordering
 
-## Current Development Focus
+## Current Development Status
 
-Based on recent commits (branch: `improvements`):
-- Refining merge algorithm to better preserve formatting intent
-- Handling concurrent identical edits without duplication
-- Improving operation ordering during merge
-- Making Operation Hashable for better deduplication
+**Branch:** `improvements`
+
+**Recently Completed (2026-01-31):**
+- ✅ Full Peritext implementation with character metadata
+- ✅ Tombstone-based deletion for stable position references
+- ✅ Mark application algorithm with anchor type support
+- ✅ Formatting inheritance for inserted characters
+- ✅ Mark conflict resolution (last-write-wins)
+- ✅ Mark operation deduplication in merge
+- ✅ Rendering APIs: `getActiveMarks()`, `getFormattedContent()`
+- ✅ Comprehensive test suite (20 tests, all passing)
+
+**Next Steps:**
+- Operation log compaction/garbage collection
+- Additional mark types (links, fonts, highlights)
+- Performance optimizations for large documents
+- Persistence layer
 
 ## Resources
+
+### Documentation
+- **[specs/peritext-implementation.md](specs/peritext-implementation.md)** - Detailed implementation specification
+  - Character metadata structure
+  - Tombstone mechanism
+  - Mark application algorithm
+  - Formatting inheritance
+  - Conflict resolution
+  - API reference with examples
 
 ### References
 - **Peritext** (Ink & Switch): The academic foundation for this implementation
@@ -190,10 +232,12 @@ Based on recent commits (branch: `improvements`):
   - https://crdt.tech/
 
 ### Key Files to Understand
-1. Start with `Quilt.swift` - core logic
-2. Then `Operation.swift` and `OpID.swift` - data model
-3. Then `QuiltTests.swift` - see examples in action
-4. Finally `OpType.swift`, `MarkType.swift`, `SpanMarker.swift` - supporting types
+1. Start with **[specs/peritext-implementation.md](specs/peritext-implementation.md)** - comprehensive spec
+2. Then `Quilt.swift` - core logic implementation
+3. Then `CharacterMetadata.swift` - character structure with formatting
+4. Then `Operation.swift` and `OpID.swift` - data model
+5. Then `QuiltTests.swift` - see examples in action
+6. Finally `OpType.swift`, `MarkType.swift`, `SpanMarker.swift` - supporting types
 
 ## Questions to Ask When Working on This Code
 
@@ -208,9 +252,11 @@ Based on recent commits (branch: `improvements`):
 ## Future Considerations
 
 Potential areas for expansion (not yet implemented):
-- Operation log compaction/garbage collection
-- Undo/redo support
-- More rich text formatting options
-- Performance optimization for very large documents
-- Persistence layer
-- Network synchronization protocol
+- **Operation log compaction/garbage collection** - Remove redundant operations, compress tombstones
+- **Undo/redo support** - Leverage operation log for history navigation
+- **Additional mark types** - Links, font families, font sizes, highlights, nested marks
+- **Performance optimization** - Incremental rendering for very large documents
+- **Persistence layer** - Serialize/deserialize with efficient encoding
+- **Network synchronization protocol** - Real-time collaboration over network
+- **Collaborative cursors** - Track and display multiple user cursors
+- **Rich text selection** - Handle selections that span multiple marks

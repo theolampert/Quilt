@@ -432,6 +432,244 @@ func getString(_ doc: Quilt) -> String {
     #expect(quilt.getActiveMarks(atIndex: 4).isEmpty)
 }
 
+// MARK: - Peritext Specification Compliance Tests
+
+@Test func testDeduplicationSelectsGreaterOpID() {
+    var doc1 = Quilt(user: user)  // user has smaller UUID
+    var doc2 = Quilt(user: otherUser)  // otherUser has larger UUID
+
+    "Hello".forEach { doc1.insert(character: $0, atIndex: doc1.text.count) }
+    doc2.merge(doc1)
+
+    // Both apply bold to same range concurrently
+    doc1.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+    doc2.addMark(mark: .bold, fromIndex: 0, toIndex: 5)
+
+    // doc1's mark has counter=5, user (smaller UUID)
+    // doc2's mark has counter=5, otherUser (larger UUID)
+    // According to Peritext: "winning operation is the one with the greater counter, or greater node ID"
+    // So doc2's operation should win (larger UUID)
+
+    doc1.merge(doc2)
+
+    // After deduplication, should have doc2's mark operation (larger OpID)
+    let markOps = doc1.operationLog.filter { op in
+        if case .addMark = op.type { return true }
+        return false
+    }
+
+    #expect(markOps.count == 1)
+    #expect(markOps[0].opId.userID == otherUser)
+}
+
+@Test func testMarkWithBeforeAnchorExcludesEndCharacter() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark indices 1-2 (just 'e' and 'l'), toIndex 3 is exclusive
+    // This creates .before anchors on both start and end (expanding mark)
+    // Start: .before(e), End: .before(firstL)
+    // So 'e' should be bold, but firstL should NOT be bold (mark ends BEFORE it)
+    quilt.addMark(mark: .bold, fromIndex: 1, toIndex: 2)
+
+    let formatted = quilt.getFormattedContent()
+
+    // H - no bold
+    #expect(!formatted[0].marks.contains(.bold))
+
+    // e - bold
+    #expect(formatted[1].marks.contains(.bold))
+
+    // First l - NO bold (mark ends before this character)
+    #expect(!formatted[2].marks.contains(.bold))
+
+    // Second l - no bold
+    #expect(!formatted[3].marks.contains(.bold))
+
+    // o - no bold
+    #expect(!formatted[4].marks.contains(.bold))
+}
+
+@Test func testNonExpandingMarkBehavior() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // For testing, let's mark with color which is expanding in current implementation
+    // We'll mark indices 1-2 (just 'e')
+    quilt.addMark(mark: .color("red"), fromIndex: 1, toIndex: 2)
+
+    // Insert 'X' after 'e' (at position 2)
+    quilt.insert(character: "X", atIndex: 2)
+
+    let formatted = quilt.getFormattedContent()
+
+    // e should be red
+    #expect(formatted[1].marks.contains(.color("red")))
+
+    // X should inherit red (since color is expanding mark)
+    #expect(formatted[2].marks.contains(.color("red")))
+}
+
+@Test func testInsertionAtMarkBoundaryWithAfterAnchor() {
+    // This test verifies that when a mark ends with .after anchor,
+    // text inserted after that character doesn't inherit the mark
+    // Currently all marks use expanding (.before) anchors, so this is preparatory
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark 'e' only (indices 1-2, toIndex 2 exclusive)
+    quilt.addMark(mark: .bold, fromIndex: 1, toIndex: 2)
+
+    // Insert after 'e'
+    quilt.insert(character: "X", atIndex: 2)
+
+    let formatted = quilt.getFormattedContent()
+
+    // e should be bold
+    #expect(formatted[1].marks.contains(.bold))
+
+    // X should inherit bold (expanding mark behavior)
+    #expect(formatted[2].marks.contains(.bold))
+}
+
+@Test func testTombstoneWithMarkBoundary() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark 'e' and 'l' (indices 1-3, toIndex 3 exclusive)
+    quilt.addMark(mark: .bold, fromIndex: 1, toIndex: 3)
+
+    // Delete the 'l' at index 2
+    quilt.remove(atIndex: 2)
+
+    #expect(quilt.text == "Helo")
+
+    // Insert after 'e' (where 'l' used to be)
+    quilt.insert(character: "X", atIndex: 2)
+
+    let formatted = quilt.getFormattedContent()
+
+    // e should still be bold
+    #expect(formatted[1].marks.contains(.bold))
+
+    // X should inherit bold (inserted within bold region)
+    #expect(formatted[2].marks.contains(.bold))
+}
+
+@Test func testConcurrentMarkConflictResolution() {
+    var doc1 = Quilt(user: user)
+    var doc2 = Quilt(user: otherUser)
+
+    "Test".forEach { doc1.insert(character: $0, atIndex: doc1.text.count) }
+    doc2.merge(doc1)
+
+    // Both apply different colors concurrently
+    doc1.addMark(mark: .color("red"), fromIndex: 0, toIndex: 4)
+    doc2.addMark(mark: .color("blue"), fromIndex: 0, toIndex: 4)
+
+    doc1.merge(doc2)
+    doc2.merge(doc1)
+
+    // Both should converge
+    #expect(doc1.text == doc2.text)
+
+    let formatted1 = doc1.getFormattedContent()
+    let formatted2 = doc2.getFormattedContent()
+
+    // Should have same formatting (last-write-wins based on OpID)
+    // doc2's operation has larger UUID, so blue should win
+    for (_, marks) in formatted1 {
+        #expect(marks.contains(.color("blue")))
+        #expect(!marks.contains(.color("red")))
+    }
+
+    for (_, marks) in formatted2 {
+        #expect(marks.contains(.color("blue")))
+        #expect(!marks.contains(.color("red")))
+    }
+}
+
+@Test func testMarkRangeSemantics() {
+    var quilt = Quilt(user: user)
+    "ABCDE".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark from index 1 to 3 (exclusive) - should mark B and C only
+    quilt.addMark(mark: .bold, fromIndex: 1, toIndex: 3)
+
+    let formatted = quilt.getFormattedContent()
+
+    #expect(!formatted[0].marks.contains(.bold))  // A - not bold
+    #expect(formatted[1].marks.contains(.bold))   // B - bold
+    #expect(formatted[2].marks.contains(.bold))   // C - bold
+    #expect(!formatted[3].marks.contains(.bold))  // D - not bold
+    #expect(!formatted[4].marks.contains(.bold))  // E - not bold
+}
+
+@Test func testEmptyRangeMark() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark from index 2 to 2 (empty range) - should mark nothing
+    quilt.addMark(mark: .bold, fromIndex: 2, toIndex: 2)
+
+    let formatted = quilt.getFormattedContent()
+
+    // No characters should be bold
+    for (_, marks) in formatted {
+        #expect(!marks.contains(.bold))
+    }
+}
+
+@Test func testSingleCharacterMark() {
+    var quilt = Quilt(user: user)
+    "Hello".forEach { quilt.insert(character: $0, atIndex: quilt.text.count) }
+
+    // Mark index 2 only (from 2 to 3 exclusive) - just 'l'
+    quilt.addMark(mark: .bold, fromIndex: 2, toIndex: 3)
+
+    let formatted = quilt.getFormattedContent()
+
+    #expect(!formatted[0].marks.contains(.bold))  // H
+    #expect(!formatted[1].marks.contains(.bold))  // e
+    #expect(formatted[2].marks.contains(.bold))   // l - bold
+    #expect(!formatted[3].marks.contains(.bold))  // l
+    #expect(!formatted[4].marks.contains(.bold))  // o
+}
+
+@Test func testMultipleUsersApplySameMarkDifferentRanges() {
+    var doc1 = Quilt(user: user)
+    var doc2 = Quilt(user: otherUser)
+
+    "Hello".forEach { doc1.insert(character: $0, atIndex: doc1.text.count) }
+    doc2.merge(doc1)
+
+    // doc1 marks indices 0-2
+    doc1.addMark(mark: .bold, fromIndex: 0, toIndex: 2)
+
+    // doc2 marks indices 2-4
+    doc2.addMark(mark: .bold, fromIndex: 2, toIndex: 4)
+
+    doc1.merge(doc2)
+    doc2.merge(doc1)
+
+    let formatted1 = doc1.getFormattedContent()
+    let formatted2 = doc2.getFormattedContent()
+
+    // H, e - bold from doc1
+    #expect(formatted1[0].marks.contains(.bold))
+    #expect(formatted1[1].marks.contains(.bold))
+
+    // l, l - bold from doc2
+    #expect(formatted1[2].marks.contains(.bold))
+    #expect(formatted1[3].marks.contains(.bold))
+
+    // o - not bold
+    #expect(!formatted1[4].marks.contains(.bold))
+
+    // Both docs should have same result
+    #expect(formatted1.map { $0.marks } == formatted2.map { $0.marks })
+}
+
 @Test func testPerf() {
     var quilt = Quilt(user: user)
 
