@@ -113,13 +113,14 @@ This document tracks the implementation progress for the Quilt CRDT library. It 
 
 ## Current Warnings to Address
 
-From latest test run (non-blocking but should fix):
+All compiler warnings have been addressed! ✅
 
-1. **Quilt.swift:153** - `insertionIndex` written but never read
-2. **Quilt.swift:163** - `charMetadata` could be `let` instead of `var`
-3. **Quilt.swift:447** - `markOpsArray` could be `let` instead of `var`
-4. **Quilt.swift:494** - `markOpsArray` could be `let` instead of `var`
-5. **Character+Codable.swift:3** - Extension conformance warning (add `@retroactive`)
+Previously fixed (2026-01-31):
+1. ✅ **Quilt.swift:153** - Removed unused `insertionIndex` variable
+2. ✅ **Quilt.swift:163** - Changed `charMetadata` to `let` constant
+3. ✅ **Quilt.swift:445** - Changed `markOpsArray` to `let` constant
+4. ✅ **Quilt.swift:492** - Changed `markOpsArray` to `let` constant
+5. ✅ **Character+Codable.swift:3** - Added `@retroactive` attribute to extension
 
 ---
 
@@ -136,6 +137,8 @@ From latest test run (non-blocking but should fix):
 - 120-character line limit enforced by SwiftFormat
 - Deterministic ordering is critical for CRDT correctness
 - Tests must validate both single-user and multi-replica scenarios
+- Swift 6 requires `@retroactive` attribute when adding protocol conformance to types from other modules
+- Prefer `let` over `var` for immutable values to prevent unnecessary mutations
 
 ---
 
