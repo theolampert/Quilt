@@ -150,17 +150,15 @@ public struct Quilt: Sendable {
         if case let .insert(character) = operation.type {
             // Determine the marks to inherit
             var inheritedMarks: Set<Operation> = []
-            var insertionIndex = 0
 
             if let afterId = operation.afterId,
                let afterIdx = currentContent.firstIndex(where: { $0.opId == afterId }) {
                 // Inherit marks from the preceding character
                 inheritedMarks = computeActiveMarks(afterIndex: afterIdx)
-                insertionIndex = afterIdx + 1
             }
 
             // Create character metadata for the new character with inherited marks
-            var charMetadata = CharacterMetadata(
+            let charMetadata = CharacterMetadata(
                 opId: operation.opId,
                 value: character,
                 deleted: false,
@@ -444,7 +442,7 @@ public struct Quilt: Sendable {
         let allMarks = char.markOpsBefore.union(char.markOpsAfter)
 
         // Extract the mark types from operations, sorted by OpID
-        var markOpsArray = Array(allMarks).sorted { $0.opId < $1.opId }
+        let markOpsArray = Array(allMarks).sorted { $0.opId < $1.opId }
 
         var activeMarkTypes: [MarkType] = []
         for op in markOpsArray {
@@ -491,7 +489,7 @@ public struct Quilt: Sendable {
                 let allMarks = charMetadata.markOpsBefore.union(charMetadata.markOpsAfter)
 
                 // Extract mark types from operations, sorted by OpID
-                var markOpsArray = Array(allMarks).sorted { $0.opId < $1.opId }
+                let markOpsArray = Array(allMarks).sorted { $0.opId < $1.opId }
                 var activeMarkTypes: [MarkType] = []
 
                 for op in markOpsArray {
